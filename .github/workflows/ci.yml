@@ -1,8 +1,9 @@
 name: LeadHunt AI CI
+# Validate feature branches before they are merged.
 
 on:
   push:
-    branches: ["main", "master"]
+    branches: ["main", "master", "work/**"]
   pull_request:
     branches: ["main", "master"]
 

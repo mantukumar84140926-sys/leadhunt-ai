@@ -73,8 +73,31 @@ export async function POST(request: Request) {
     const draft = parseDraft(body);
     if (!draft) return NextResponse.json({ error: "A valid draft ID, channel and message are required." }, { status: 400 });
     const sql = getSql();
-    const rows = await sql`insert into outreach_drafts (id, workspace_id, prospect_id, company, channel, subject, body, status) values (${draft.id}::uuid, ${auth.workspaceId}, case when ${draft.prospectId}::uuid is not null and exists (select 1 from prospects where id = ${draft.prospectId}::uuid and workspace_id = ${auth.workspaceId}) then ${draft.prospectId}::uuid else null end, ${draft.company}, ${draft.channel}, ${draft.subject}, ${draft.message}, ${draft.status}) on conflict (id) do update set prospect_id = excluded.prospect_id, company = excluded.company, channel = excluded.channel, subject = excluded.subject, body = excluded.body, status = excluded.status, updated_at = now() where outreach_drafts.workspace_id = excluded.workspace_id returning id, prospect_id, company, channel, subject, body, status, created_at`;
-    if (!rows.length) return NextResponse.json({ error: "Draft ID is already used by another workspace." }, { status: 409 });
+    // Serialize writes per workspace so simultaneous requests cannot exceed the 10-draft cap.
+    // Existing IDs in this workspace remain editable even when the workspace already has 10 drafts.
+    const rows = await sql`with lock as materialized (
+      select pg_advisory_xact_lock(hashtext(${auth.workspaceId}::text), hashtext('outreach_drafts_limit'))
+    ), existing as materialized (
+      select id from outreach_drafts, lock
+      where id = ${draft.id}::uuid and workspace_id = ${auth.workspaceId}
+    ), capacity as materialized (
+      select count(*) < 10 as allowed from outreach_drafts, lock
+      where workspace_id = ${auth.workspaceId}
+    )
+    insert into outreach_drafts (id, workspace_id, prospect_id, company, channel, subject, body, status)
+    select ${draft.id}::uuid, ${auth.workspaceId},
+      case when ${draft.prospectId}::uuid is not null and exists (
+        select 1 from prospects where id = ${draft.prospectId}::uuid and workspace_id = ${auth.workspaceId}
+      ) then ${draft.prospectId}::uuid else null end,
+      ${draft.company}, ${draft.channel}, ${draft.subject}, ${draft.message}, ${draft.status}
+    from lock
+    where exists (select 1 from existing) or (select allowed from capacity)
+    on conflict (id) do update set prospect_id = excluded.prospect_id, company = excluded.company,
+      channel = excluded.channel, subject = excluded.subject, body = excluded.body,
+      status = excluded.status, updated_at = now()
+    where outreach_drafts.workspace_id = excluded.workspace_id
+    returning id, prospect_id, company, channel, subject, body, status, created_at`;
+    if (!rows.length) return NextResponse.json({ error: "This workspace already has 10 saved drafts. Edit or delete an existing draft before adding another." }, { status: 409 });
     return NextResponse.json({ ok: true, draft: serialize(rows[0] as Record<string, unknown>) }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Could not save outreach draft." }, { status: 503 });

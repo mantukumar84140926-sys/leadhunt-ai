@@ -132,3 +132,36 @@
 .buyer-live-results article small,.buyer-search-error{font-size:12px;color:var(--muted,#64748b)}
 .buyer-search-error{color:#b42318}
 .buyer-search-links button:disabled{opacity:.6;cursor:wait}
+
+/* AI Sales Agent profile foundation */
+.sales-agent-form{display:grid;gap:13px;margin-top:14px}
+.sales-agent-form>label,.sales-agent-grid>label{display:grid;gap:6px;color:var(--muted);font-size:11px;font-weight:650}
+.sales-agent-form input,.sales-agent-form textarea,.sales-agent-form select{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:7px;background:#111b2a;color:var(--text);font:inherit;font-size:12px;outline:none}
+.sales-agent-form textarea{resize:vertical;line-height:1.5}
+.sales-agent-form input:focus,.sales-agent-form textarea:focus,.sales-agent-form select:focus{border-color:var(--cyan)}
+.sales-agent-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sales-agent-safety{margin:0;padding:11px 13px;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:11px;line-height:1.6}
+.sales-agent-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sales-agent-actions span{color:var(--cyan);font-size:11px}
+@media(max-width:640px){.sales-agent-grid{grid-template-columns:1fr}}
+
+.sales-agent-sync{margin:0;color:var(--cyan);font-size:11px;line-height:1.5}
+.sales-agent-form button:disabled{opacity:.65;cursor:wait}
+
+/* Approval-first customer reply assistant */
+.sales-agent-reply{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.sales-agent-reply h3{margin:0 0 5px;color:var(--text);font-size:14px}
+.sales-agent-reply>p,.sales-agent-draft>p{margin:0;color:var(--muted);font-size:11px;line-height:1.6}
+.sales-agent-draft{display:grid;gap:10px;margin-top:14px}
+.sales-agent-draft label{display:grid;gap:7px;color:var(--muted);font-size:11px;font-weight:650}
+.sales-agent-draft textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;background:#111b2a;color:var(--text);font:inherit;font-size:12px;line-height:1.6}
+.sales-agent-error{margin:10px 0 0;color:#fca5a5;font-size:12px}
+
+
+/* Sales follow-up dashboard summary */
+.sales-followup-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0 14px}
+.sales-followup-summary>div{display:grid;gap:5px;padding:12px;background:#0d1725;border:1px solid #26364b;border-radius:8px}
+.sales-followup-summary strong{font:800 20px Manrope,sans-serif;color:var(--cyan)}
+.sales-followup-summary span{font-size:10px;color:var(--muted)}
+.sales-followup-summary>div:first-child strong{color:#f0a2a2}
+@media(max-width:420px){.sales-followup-summary{gap:6px}.sales-followup-summary>div{padding:9px}.sales-followup-summary strong{font-size:18px}.sales-followup-summary span{font-size:9px}}

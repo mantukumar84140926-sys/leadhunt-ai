@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import BuyerDiscovery from "./buyer-discovery";
 import OutreachDraftBuilder from "./outreach-draft-builder";
+import SalesAgentSetup from "./sales-agent-setup";
 
 type WebsiteAnalysis = {
   url: string; title: string; description: string; siteName: string;
@@ -26,8 +27,14 @@ type Prospect = {
 const STORAGE_KEY = "buyer-hunter-prospects-v1";
 
 function normalizedCompany(value: string) { return value.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim(); }
-function websiteHost(value: string) { try { return value.trim() ? new URL(value).hostname.toLowerCase().replace(/^www\./, "") : ""; } catch { return ""; } }
-function recordCompleteness(item: Pick<Prospect, "contact" | "website" | "email" | "notes">) { return (item.website ? 25 : 0) + (item.email ? 25 : 0) + (item.contact ? 20 : 0) + (item.notes ? 30 : 0); }
+function websiteHost(value: string) { const raw = value.trim(); if (!raw) return ""; try { const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : "https://" + raw; return new URL(withProtocol).hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, ""); } catch { return ""; } }
+function recordCompleteness(item: Pick<Prospect, "contact" | "website" | "email" | "notes">) {
+  const contactComplete = Boolean(item.contact.trim());
+  const emailComplete = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email.trim());
+  const websiteComplete = Boolean(websiteHost(item.website));
+  const notesComplete = Boolean(item.notes.trim());
+  return (websiteComplete ? 25 : 0) + (emailComplete ? 25 : 0) + (contactComplete ? 20 : 0) + (notesComplete ? 30 : 0);
+}
 function qualificationScore(item: Pick<Prospect, "contact" | "website" | "email" | "notes" | "sourceUrl" | "verification">) { return (item.website ? 20 : 0) + (item.email ? 15 : 0) + (item.contact ? 10 : 0) + (item.notes ? 10 : 0) + (item.sourceUrl ? 25 : 0) + (item.verification === "Verified" ? 20 : 0); }
 function qualificationPriority(item: Prospect) { const score = qualificationScore({ ...item, sourceUrl: item.sourceUrl || "", verification: item.verification || "Unverified" }); return score >= 75 ? "High" : score >= 45 ? "Medium" : "Low"; }
 function normalizeProspect(value: unknown): Prospect | null {
@@ -365,6 +372,8 @@ export default function DashboardClient() {
               </div>}</form></section>
             <section className="panel setup-panel"><div className="panel-title"><div><span className="panel-icon purple">✦</span><div><h2>Your next steps</h2><p>A simple path to your first campaign.</p></div></div></div><div className="check-list"><div><span className="check-empty">1</span><div><b>Add your business website</b><small>Save the site you want to research.</small></div><span className="todo-tag">START HERE</span></div><div><span className="check-empty">2</span><div><b>Add verified prospects</b><small>Keep source and contact details accurate.</small></div></div><div><span className="check-empty">3</span><div><b>Review outreach drafts</b><small>Nothing is sent automatically.</small></div></div></div></section>
           </div>
+
+          <SalesAgentSetup cloudToken={cloudToken} />
 
           {analysis && <BuyerDiscovery analysis={analysis} onPrepareProspect={prepareProspectResearch} cloudToken={cloudToken} />}
 
