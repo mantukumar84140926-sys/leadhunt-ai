@@ -124,7 +124,7 @@ export async function POST(request: Request) {
       const batch = await Promise.all(pagesToCheck.slice(index, index + 3).map(getPage));
       pageResults.push(...batch);
     }
-    const findings = pageResults.flatMap(page => page.findings.map((finding: { severity: string; code: string; message: string }) => ({ ...finding, url: page.url })));
+    const findings = pageResults.flatMap(page => page.findings?.map((finding: { severity: string; code: string; message: string }) => ({ ...finding, url: page.url })) ?? []);
     if (!robotsResponse?.ok) findings.push({ severity: "medium", code: "robots_unavailable", message: "robots.txt was not available at the expected path.", url: robotsUrl.toString() });
     if (!sitemapResponse?.ok) findings.push({ severity: "high", code: "sitemap_unavailable", message: "sitemap.xml was not available at the expected path.", url: sitemapUrl.toString() });
     if (/disallow:\s*\//i.test(robotsText)) findings.push({ severity: "high", code: "robots_disallow_all", message: "robots.txt appears to disallow the entire site; verify that this is intentional.", url: robotsUrl.toString() });
