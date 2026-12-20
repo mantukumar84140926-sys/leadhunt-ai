@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql } from "@/lib/db";
 import { getWorkspaceId, isSameOrigin } from "@/lib/workspace-auth";
+import { reserveFreeUsage, releaseFreeUsage } from "@/lib/free-usage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,8 +58,15 @@ export async function POST(request: Request) {
     const scores = qualityScores({ ...record, verification });
     const duplicate = await findDuplicate(sql, auth.workspaceId, { company, email: record.email, website: record.website });
     if (duplicate) return NextResponse.json({ error: "Possible duplicate: " + String(duplicate.company) + " already exists in this workspace.", duplicateId: duplicate.id }, { status: 409 });
-    const rows = await sql`insert into prospects (id, workspace_id, company, contact, website, email, notes, source_url, verification, status, lead_score, completeness_score, score_band) values (coalesce(${requestedId}::uuid, gen_random_uuid()), ${auth.workspaceId}, ${company}, ${record.contact}, ${record.website}, ${record.email}, ${record.notes}, ${record.sourceUrl}, ${verification}, ${statusDb}, ${scores.lead}, ${scores.completeness}, ${scores.band}) returning id, company, contact, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, enrichment_evidence, enriched_at, verification, status, lead_score, completeness_score, score_band, created_at`;
-    return NextResponse.json({ ok: true, prospect: serialize(rows[0] as Record<string, unknown>) }, { status: 201 });
+    const allowed = await reserveFreeUsage(sql, auth.workspaceId, "prospects", 20);
+    if (!allowed) return NextResponse.json({ error: "You’ve used all 20 free prospects for this month. Your allowance renews next month." }, { status: 429 });
+    try {
+      const rows = await sql`insert into prospects (id, workspace_id, company, contact, website, email, notes, source_url, verification, status, lead_score, completeness_score, score_band) values (coalesce(${requestedId}::uuid, gen_random_uuid()), ${auth.workspaceId}, ${company}, ${record.contact}, ${record.website}, ${record.email}, ${record.notes}, ${record.sourceUrl}, ${verification}, ${statusDb}, ${scores.lead}, ${scores.completeness}, ${scores.band}) returning id, company, contact, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, enrichment_evidence, enriched_at, verification, status, lead_score, completeness_score, score_band, created_at`;
+      return NextResponse.json({ ok: true, prospect: serialize(rows[0] as Record<string, unknown>) }, { status: 201 });
+    } catch (error) {
+      await releaseFreeUsage(sql, auth.workspaceId, "prospects");
+      throw error;
+    }
   } catch { return NextResponse.json({ error: "Could not save prospect." }, { status: 503 }); }
 }
 export async function PATCH(request: Request) {
