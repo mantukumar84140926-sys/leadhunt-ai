@@ -84,6 +84,7 @@ export default function AdminAgentsClient() {
       <div className="buyer-segment-grid">
         {businessAgents.map((agent, index) => {
           const run = latestFor(agent.agent_key);
+          const savedReport = agentReports[agent.agent_key] || run?.output;
           return <article className="buyer-segment" key={agent.agent_key}>
             <span className="buyer-segment-number">INTERNAL AGENT {String(index + 1).padStart(2, "0")}</span>
             <h3>{agent.display_name}</h3>
