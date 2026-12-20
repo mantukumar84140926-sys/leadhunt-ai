@@ -261,7 +261,13 @@ export async function POST(request: Request) {
       const enrichmentStatus = evidence?.status || "partial";
       const notes = [item.notes || "Found through public web research.", item.email ? "Public email listed on company website: " + item.email : "", item.phone ? "Public phone listed on company website: " + item.phone : ""].filter(Boolean).join("\n").slice(0, 1800);
       try {
-        const inserted = await sql`insert into prospects (workspace_id, company, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, enrichment_evidence, enriched_at, verification, status, lead_score, completeness_score, score_band) values (${auth.workspaceId}, ${item.company}, ${item.website}, ${item.email}, ${item.phone}, ${notes}, ${item.sourceUrl}, ${evidence?.emailSourceUrl || ""}, ${evidence?.contactSourceUrl || ""}, ${enrichmentStatus}, ${evidenceJson}::jsonb, now(), ${verification}, 'new', ${item.score}, ${item.completeness}, ${item.scoreBand}) returning id, company, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, verification`;
+        const inserted = await sql`insert into prospects (workspace_id, company, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, enrichment_evidence, enriched_at, verification, status, lead_score, completeness_score, score_band) values (${auth.workspaceId}, ${item.company}, ${item.website}, ${item.email}, ${item.phone}, ${notes}, ${item.sourceUrl}, ${evidence?.emailSourceUrl || ""}, ${evidence?.contactSourceUrl || ""}, ${enrichmentStatus}, ${evidenceJson}::jsonb, now(), ${verification}, 'new', ${item.score}, ${item.completeness}, ${item.scoreBand}) on conflict (workspace_id, website_host_key) where website_host_key is not null do nothing returning id, company, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, verification`;
+        if (!inserted.length) {
+          await releaseFreeUsage(sql, auth.workspaceId, "prospects");
+          duplicatesSkipped++;
+          await event(sql, auth.workspaceId, workflowId, scoreTask, "lead_scoring", "duplicate_skipped", `Skipped concurrent duplicate: ${item.company}.`, { company: item.company, website: item.website, reason: "database_unique_domain_guard" });
+          continue;
+        }
         savedRows.push({ ...(inserted[0] as { id: string; company: string; website: string; source_url: string; notes: string }), score: item.score, completeness: item.completeness, scoreBand: item.scoreBand });
         if (companyKey) knownCompanies.add(companyKey);
         if (websiteKey) knownWebsites.add(websiteKey);
