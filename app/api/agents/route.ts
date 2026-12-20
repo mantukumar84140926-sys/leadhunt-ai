@@ -34,6 +34,29 @@ function findPublicPhone(content: string) {
   }
   return "";
 }
+async function fetchWithTransientRetry(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  onRetry?: (attempt: number, reason: string) => Promise<void>,
+) {
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      if (response.status !== 429 && response.status < 500) return response;
+      if (attempt === maxAttempts) return response;
+      await onRetry?.(attempt + 1, "HTTP " + response.status);
+    } catch (error) {
+      if (attempt === maxAttempts) throw error;
+      const reason = error instanceof Error ? error.name + ": " + error.message.slice(0, 120) : "Network error";
+      await onRetry?.(attempt + 1, reason);
+    }
+    await new Promise(resolve => setTimeout(resolve, attempt * 700));
+  }
+  throw new Error("Tavily request failed after bounded retries.");
+}
+
 async function enrichPublicContacts(candidates: Array<{ company: string; website: string; sourceUrl: string; notes: string; searchScore: number }>, apiKey: string) {
   const contactPages = await Promise.all(candidates.slice(0, 10).map(async candidate => {
     const host = normalizedWebsite(candidate.website), homepage = candidate.website;
@@ -56,11 +79,10 @@ async function enrichPublicContacts(candidates: Array<{ company: string; website
   const extracted = new Map<string, string>();
   if (urls.length) {
     try {
-      const response = await fetch("https://api.tavily.com/extract", {
+      const response = await fetchWithTransientRetry("https://api.tavily.com/extract", {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
-        signal: AbortSignal.timeout(30000),
         body: JSON.stringify({ urls, extract_depth: "basic", format: "text", timeout: 25, include_images: false })
-      });
+      }, 30000);
       if (response.ok) {
         const data = await response.json() as { results?: Array<{ url?: unknown; raw_content?: unknown }> };
         for (const item of data.results || []) if (typeof item.url === "string" && typeof item.raw_content === "string") extracted.set(item.url, item.raw_content);
@@ -183,11 +205,13 @@ export async function POST(request: Request) {
     const finderTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_finder", { website: source.toString(), profile });
     taskIds.lead_finder = finderTask;
     const query = `companies that may need ${profile.industry || "the products or services"} offered by ${profile.businessName || source.hostname}. ${profile.description} Find potential business customers, buyers, distributors, and strategic partners. Official company websites preferred.`.trim();
-    const response = await fetch("https://api.tavily.com/search", {
+    const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(20000),
       body: JSON.stringify({ api_key: apiKey, query, search_depth: "advanced", max_results: 10, include_answer: false, include_raw_content: false })
+    }, 20000, async (attempt, reason) => {
+      await event(sql, auth.workspaceId, workflowId, finderTask, "lead_finder", "retry_scheduled", "Temporary search issue; retrying live research.", { attempt, reason });
+      await sql`update agent_tasks set attempt_count=${attempt}, updated_at=now() where id=${finderTask}::uuid and workspace_id=${auth.workspaceId}`;
     });
     if (!response.ok) throw new Error(response.status === 429 ? "Tavily rate limit reached. Try again later." : "Tavily could not complete the live search.");
     const payload = await response.json() as { results?: Array<{ title?: unknown; url?: unknown; content?: unknown; score?: unknown }> };
