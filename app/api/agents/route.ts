@@ -136,8 +136,7 @@ export async function GET(request: Request) {
       sql`select id, workflow_id, task_id, agent_key, event_type, message, details, created_at from agent_events where workspace_id=${auth.workspaceId} order by created_at desc, id desc limit 60`,
       sql`select count(*)::int as total, count(*) filter (where verification='verified')::int as verified, coalesce(round(avg(lead_score)),0)::int as average_lead_score, coalesce(round(avg(completeness_score)),0)::int as average_completeness from prospects where workspace_id=${auth.workspaceId}`,
       sql`select scope from workspace_gmail_connections where workspace_id=${auth.workspaceId} limit 1`,
-      sql`select id, customer_name, customer_message, reply_draft, status, sender_email, created_at from workspace_sales_conversations where workspace_id=${auth.workspaceId} and gmail_message_id is not null order by created_at desc limit 12`,
-      sql`select feature, used from free_plan_usage where workspace_id=${auth.workspaceId} and month_start=date_trunc('month', now())::date`
+      sql`select id, customer_name, customer_message, reply_draft, status, sender_email, created_at from workspace_sales_conversations where workspace_id=${auth.workspaceId} and gmail_message_id is not null order by created_at desc limit 12`
     ]);
     const usageRows = await sql`select feature, used from free_plan_usage where workspace_id=${auth.workspaceId} and month_start=date_trunc('month', now())::date`;
     const gmailScopes = String(gmailRows[0]?.scope || "").split(" ");
