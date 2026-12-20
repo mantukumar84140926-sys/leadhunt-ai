@@ -142,8 +142,7 @@ async function readLimited(response: Response) {
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
   try {
-    const workspaceId = await getWorkspaceId(request);
-    if (!workspaceId) return NextResponse.json({ error: "Please sign in to analyze a website." }, { status: 401 });
+    if (!await getWorkspaceId(request)) return NextResponse.json({ error: "Please sign in to analyze a website." }, { status: 401 });
     const body = await request.json() as { url?: unknown };
     if (typeof body.url !== "string" || body.url.length > 2048) {
       return NextResponse.json({ error: "Please enter a valid website URL." }, { status: 400 });
