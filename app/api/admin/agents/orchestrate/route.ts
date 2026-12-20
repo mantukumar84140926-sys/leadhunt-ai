@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     for (const run of runs) runCounts[run.status] = (runCounts[run.status] || 0) + 1;
     const configured = agents.filter((agent: { agent_key: string }) => agent.agent_key !== "ceo_orchestrator");
     const connected = new Set(runs.map((run: { agent_key: string }) => run.agent_key));
-    const pending = configured.filter((agent: { agent_key: string }) => !connected.has(agent.agent_key)).map((agent: { agent_key: string; display_name: string }) => ({ key: agent.agent_key, name: agent.display_name }));
+    const agentsWithoutRecordedRuns = configured.filter((agent: { agent_key: string }) => !connected.has(agent.agent_key)).map((agent: { agent_key: string; display_name: string }) => ({ key: agent.agent_key, name: agent.display_name }));
     const recommendations = [
       { priority: "P0", task: "Complete owner preview sign-in and run the read-only Master SEO audit.", reason: "This is the first live validation gate for the internal control room." },
       { priority: "P1", task: "Connect Search Console and analytics with least-privilege credentials.", reason: "SEO and growth decisions need verified traffic and indexing data." },
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
       mode: "read_only_operations_snapshot",
       generatedAt: new Date().toISOString(),
       architecture: { masterAgents: 1, customerFacingAgents: 6, internalBusinessAgents: 12, customerWorkflowsModified: false },
-      internalAgents: { configured: agents.length, master: agents.filter((a: { agent_key: string }) => a.agent_key === "ceo_orchestrator").length, business: configured.length, withRecordedRuns: configured.length - pending.length, pendingIntegration: pending },
+      internalAgents: { configured: agents.length, master: agents.filter((a: { agent_key: string }) => a.agent_key === "ceo_orchestrator").length, business: configured.length, withRecordedRuns: configured.length - agentsWithoutRecordedRuns.length, agentsWithoutRecordedRuns },
       recentRunCounts: runCounts,
       recentActivity: events.slice(0, 10),
       priorities: recommendations,
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     };
     await sql`update internal_agent_runs set status='completed', output=${JSON.stringify(output)}::jsonb, finished_at=now(), updated_at=now() where id=${runId}::uuid and workspace_id=${session.workspaceId}`;
     await sql`insert into internal_agent_events (workspace_id, run_id, agent_key, event_type, message, details)
-      values (${session.workspaceId}, ${runId}::uuid, 'ceo_orchestrator', 'completed', 'Master Orchestrator completed a read-only operations review.', ${JSON.stringify({ priorities: recommendations.length, pendingIntegrations: pending.length })}::jsonb)`;
+      values (${session.workspaceId}, ${runId}::uuid, 'ceo_orchestrator', 'completed', 'Master Orchestrator completed a read-only operations review.', ${JSON.stringify({ priorities: recommendations.length, agentsWithoutRecordedRuns: agentsWithoutRecordedRuns.length })}::jsonb)`;
     return NextResponse.json({ ok: true, runId, report: output }, { headers: noStore });
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 300) : "Master operations review failed.";
