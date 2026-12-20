@@ -12,7 +12,9 @@ export default function AdminAgentsClient() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [report, setReport] = useState<Record<string, unknown> | null>(null);
-  const [masterReport, setMasterReport] = useState<Record<string, unknown> | null>(null);\n  const [agentReports, setAgentReports] = useState<Record<string, Record<string, unknown>>>({});\n  const [runningAgent, setRunningAgent] = useState("");
+  const [masterReport, setMasterReport] = useState<Record<string, unknown> | null>(null);
+  const [agentReports, setAgentReports] = useState<Record<string, Record<string, unknown>>>({});
+  const [runningAgent, setRunningAgent] = useState("");
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/admin/agents", { cache: "no-store" });
