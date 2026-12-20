@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS internal_agent_definitions (
 
 INSERT INTO internal_agent_definitions (agent_key, display_name, responsibility, approval_required) VALUES
 ('ceo_orchestrator', 'Master CEO Orchestrator', 'Coordinates internal agents, priorities, health checks and owner reporting.', true),
-('master_seo', 'Master SEO Agent', 'Audits LeadHut-owned public pages, technical SEO, sitemap, robots, metadata, structured data and Search Console signals.', true),
+('master_seo', 'Master SEO Agent', 'Audits LeadHut-owned public pages, technical SEO, sitemap, robots, metadata, structured data and Search Console signals.', false),
 ('growth_marketing', 'Growth Marketing Agent', 'Plans measurable acquisition experiments and campaign briefs.', true),
 ('content_marketing', 'Content Marketing Agent', 'Creates search-led content briefs, landing-page outlines and editorial calendars.', true),
 ('social_media', 'Social Media Agent', 'Plans platform-specific organic posts and campaign calendars.', true),
