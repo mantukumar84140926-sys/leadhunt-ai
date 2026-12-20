@@ -11,7 +11,8 @@ export default function AdminAgentsClient() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [report, setReport] = useState<Record<string, unknown> | null>(null);\n  const [masterReport, setMasterReport] = useState<Record<string, unknown> | null>(null);
+  const [report, setReport] = useState<Record<string, unknown> | null>(null);
+  const [masterReport, setMasterReport] = useState<Record<string, unknown> | null>(null);
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/admin/agents", { cache: "no-store" });
@@ -22,7 +23,21 @@ export default function AdminAgentsClient() {
 
   useEffect(() => { void refresh().catch(err => setError(err instanceof Error ? err.message : "Could not load internal agents.")); }, [refresh]);
 
-  async function runMasterReview() {\n    if (busy) return;\n    setBusy(true); setError(""); setMessage("Master CEO Agent is reviewing internal operations and preparing priorities.");\n    try {\n      const response = await fetch("/api/admin/agents/orchestrate", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });\n      const data = await response.json();\n      if (!response.ok) throw new Error(data.error || "Master review failed.");\n      setMasterReport(data.report as Record<string, unknown>);\n      setMessage("Master CEO review completed. It made no external changes.");\n      await refresh();\n    } catch (err) { setError(err instanceof Error ? err.message : "Master review failed."); }\n    finally { setBusy(false); }\n  }\n\n  async function runSeoAudit() {
+  async function runMasterReview() {
+    if (busy) return;
+    setBusy(true); setError(""); setMessage("Master CEO Agent is reviewing internal operations and preparing priorities.");
+    try {
+      const response = await fetch("/api/admin/agents/orchestrate", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Master review failed.");
+      setMasterReport(data.report as Record<string, unknown>);
+      setMessage("Master CEO review completed. It made no external changes.");
+      await refresh();
+    } catch (err) { setError(err instanceof Error ? err.message : "Master review failed."); }
+    finally { setBusy(false); }
+  }
+
+  async function runSeoAudit() {
     if (busy) return;
     setBusy(true); setError(""); setMessage("Master SEO Agent is checking the public site. This is read-only.");
     try {
@@ -62,7 +77,8 @@ export default function AdminAgentsClient() {
           </article>;
         })}
       </div>
-      {masterReport && <div className="buyer-live-results"><b>Master CEO Orchestrator — operations report</b><p>Configured: {(masterReport.internalAgents as { configured?: number } | undefined)?.configured ?? 0} · with recorded runs: {(masterReport.internalAgents as { withRecordedRuns?: number } | undefined)?.withRecordedRuns ?? 0}</p><b>Priority action plan</b>{(Array.isArray(masterReport.priorities) ? masterReport.priorities : []).map((item, index) => { const task = item as { priority: string; task: string; reason: string }; return <article key={task.priority + index}><b>{task.priority} · {task.task}</b><p>{task.reason}</p></article>; })}<small>Read-only report; no customer workflow or external channel was triggered.</small></div>}\n      {report && <div className="buyer-live-results">
+      {masterReport && <div className="buyer-live-results"><b>Master CEO Orchestrator — operations report</b><p>Configured: {(masterReport.internalAgents as { configured?: number } | undefined)?.configured ?? 0} · with recorded runs: {(masterReport.internalAgents as { withRecordedRuns?: number } | undefined)?.withRecordedRuns ?? 0}</p><b>Priority action plan</b>{(Array.isArray(masterReport.priorities) ? masterReport.priorities : []).map((item, index) => { const task = item as { priority: string; task: string; reason: string }; return <article key={task.priority + index}><b>{task.priority} · {task.task}</b><p>{task.reason}</p></article>; })}<small>Read-only report; no customer workflow or external channel was triggered.</small></div>}
+      {report && <div className="buyer-live-results">
         <b>Master SEO Agent — latest report</b>
         <p>{summary?.pagesChecked ?? 0} pages checked · {summary?.high ?? 0} high · {summary?.medium ?? 0} medium · {summary?.low ?? 0} low findings</p>
         {findings.length ? findings.slice(0, 30).map((item, index) => <article key={item.code + item.url + index}><b>{item.severity.toUpperCase()} · {item.code}</b><p>{item.message}</p><small>{item.url}</small></article>) : <p>No technical findings were detected in the checked pages.</p>}
