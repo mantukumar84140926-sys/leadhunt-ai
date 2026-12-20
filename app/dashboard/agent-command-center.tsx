@@ -68,7 +68,7 @@ export default function AgentCommandCenter({ cloudToken, website, profile, onPro
     } finally { setReplySyncBusy(false); }
   }
 
-  async function runResearch() {
+  const runResearch = useCallback(async () => {
     if (!cloudToken || !website || busy) return;
     setBusy(true); setError(""); setMessage("Starting live public-web research...");
     try {
@@ -86,7 +86,7 @@ export default function AgentCommandCenter({ cloudToken, website, profile, onPro
       setError(err instanceof Error ? err.message : "The agent workflow failed.");
       await refresh();
     } finally { setBusy(false); }
-  }
+  }, [cloudToken, website, busy, profile, onProspectsChanged, refresh]);
 
   const autoStartedFor = useRef<string>("");
 
