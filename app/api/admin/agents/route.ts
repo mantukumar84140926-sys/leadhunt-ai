@@ -90,21 +90,21 @@ export async function POST(request: Request) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403, headers: noStore });
   let body: { agentKey?: string; action?: string };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400, headers: noStore }); }
-  if (body.action === "run" && body.agentKey && isRunnableInternalAgent(body.agentKey)) {
+  const requestedAgentKey = body.agentKey;\n  if (body.action === "run" && requestedAgentKey && isRunnableInternalAgent(requestedAgentKey)) {
     const sql = getSql();
     let runId = "";
     try {
       const inserted = await sql`insert into internal_agent_runs (workspace_id, agent_key, status, trigger_source, approval_required, input, started_at)
-        values (${auth.session.workspaceId}, ${body.agentKey}, 'running', 'owner_manual', true, '{}'::jsonb, now()) returning id`;
+        values (${auth.session.workspaceId}, ${requestedAgentKey}, 'running', 'owner_manual', true, '{}'::jsonb, now()) returning id`;
       runId = String(inserted[0].id);
       await sql`insert into internal_agent_events (workspace_id, run_id, agent_key, event_type, message)
-        values (${auth.session.workspaceId}, ${runId}::uuid, ${body.agentKey}, 'started', 'Internal agent execution started.')`;
+        values (${auth.session.workspaceId}, ${runId}::uuid, ${requestedAgentKey}, 'started', 'Internal agent execution started.')`;
       const report = await executeInternalAgent(body.agentKey);
       await sql`update internal_agent_runs set status='completed', output=${JSON.stringify(report)}::jsonb, finished_at=now(), updated_at=now()
         where id=${runId}::uuid and workspace_id=${auth.session.workspaceId}`;
       await sql`insert into internal_agent_events (workspace_id, run_id, agent_key, event_type, message, details)
-        values (${auth.session.workspaceId}, ${runId}::uuid, ${body.agentKey}, 'completed', 'Internal agent completed its owner-only operational run.', ${JSON.stringify({ mode: (report as { mode?: string }).mode || "internal_run" })}::jsonb)`;
-      return NextResponse.json({ ok: true, runId, agentKey: body.agentKey, report }, { headers: noStore });
+        values (${auth.session.workspaceId}, ${runId}::uuid, ${requestedAgentKey}, 'completed', 'Internal agent completed its owner-only operational run.', ${JSON.stringify({ mode: (report as { mode?: string }).mode || "internal_run" })}::jsonb)`;
+      return NextResponse.json({ ok: true, runId, agentKey: requestedAgentKey, report }, { headers: noStore });
     } catch (error) {
       const message = error instanceof Error ? error.message.slice(0, 400) : "Internal agent execution failed.";
       if (runId) {
@@ -112,7 +112,7 @@ export async function POST(request: Request) {
           await sql`update internal_agent_runs set status='failed', error_message=${message}, finished_at=now(), updated_at=now()
             where id=${runId}::uuid and workspace_id=${auth.session.workspaceId}`;
           await sql`insert into internal_agent_events (workspace_id, run_id, agent_key, event_type, message)
-            values (${auth.session.workspaceId}, ${runId}::uuid, ${body.agentKey}, 'failed', ${message})`;
+            values (${auth.session.workspaceId}, ${runId}::uuid, ${requestedAgentKey}, 'failed', ${message})`;
         } catch { /* Preserve the original execution failure. */ }
       }
       return NextResponse.json({ error: message, runId: runId || null }, { status: 502, headers: noStore });
