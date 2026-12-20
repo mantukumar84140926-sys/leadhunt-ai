@@ -90,7 +90,8 @@ export async function POST(request: Request) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403, headers: noStore });
   let body: { agentKey?: string; action?: string };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400, headers: noStore }); }
-  const requestedAgentKey = body.agentKey;\n  if (body.action === "run" && requestedAgentKey && isRunnableInternalAgent(requestedAgentKey)) {
+  const requestedAgentKey = body.agentKey;
+  if (body.action === "run" && requestedAgentKey && isRunnableInternalAgent(requestedAgentKey)) {
     const sql = getSql();
     let runId = "";
     try {
