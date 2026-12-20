@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type Agent = { agent_key: string; display_name: string; responsibility: string; enabled: boolean; approval_required: boolean };
 type Run = { id: string; agent_key: string; status: string; output: Record<string, unknown>; error_message: string; created_at: string };
@@ -13,14 +13,14 @@ export default function AdminAgentsClient() {
   const [message, setMessage] = useState("");
   const [report, setReport] = useState<Record<string, unknown> | null>(null);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     const response = await fetch("/api/admin/agents", { cache: "no-store" });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not load internal agents.");
     setSnapshot(data as Snapshot);
-  }
+  }, []);
 
-  useEffect(() => { void refresh().catch(err => setError(err instanceof Error ? err.message : "Could not load internal agents.")); }, []);
+  useEffect(() => { void refresh().catch(err => setError(err instanceof Error ? err.message : "Could not load internal agents.")); }, [refresh]);
 
   async function runSeoAudit() {
     if (busy) return;
