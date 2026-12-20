@@ -1,4 +1,5 @@
--- LeadHut AI internal owner-only agent operations.
+-- LeadHut AI owner-only operations: one master orchestrator plus twelve internal business agents.
+-- The six customer-facing agents remain in their existing customer workflow tables.
 -- Additive foundation: customer-facing six-agent workflow remains in agent_tasks/agent_events.
 CREATE TABLE IF NOT EXISTS internal_agent_definitions (
   agent_key text PRIMARY KEY CHECK (char_length(agent_key) BETWEEN 1 AND 80),
@@ -11,25 +12,19 @@ CREATE TABLE IF NOT EXISTS internal_agent_definitions (
 );
 
 INSERT INTO internal_agent_definitions (agent_key, display_name, responsibility, approval_required) VALUES
-('ceo_orchestrator', 'Master CEO Orchestrator', 'Coordinates internal agents, priorities, health checks and owner reporting.', true),
-('master_seo', 'Master SEO Agent', 'Audits LeadHut-owned public pages, technical SEO, sitemap, robots, metadata, structured data and Search Console signals.', false),
-('growth_marketing', 'Growth Marketing Agent', 'Plans measurable acquisition experiments and campaign briefs.', true),
-('content_marketing', 'Content Marketing Agent', 'Creates search-led content briefs, landing-page outlines and editorial calendars.', true),
-('social_media', 'Social Media Agent', 'Plans platform-specific organic posts and campaign calendars.', true),
+('ceo_orchestrator', 'Master CEO Orchestrator', 'The single master agent. Coordinates the six customer-facing agents and twelve internal business agents, assigns priorities and prepares owner reports.', true),
+('master_seo', 'Master SEO Agent', 'Owns LeadHut website technical SEO, content strategy, sitemap, metadata, structured data and Search Console signals.', false),
+('growth_marketing', 'Growth Marketing Agent', 'Plans measurable acquisition experiments, growth loops and campaign briefs.', true),
+('content_marketing', 'Content Marketing Agent', 'Creates search-led content, landing-page copy briefs and editorial calendars.', true),
+('social_media', 'Social Media Agent', 'Plans platform-specific organic content, publishing calendars and engagement workflows.', true),
 ('customer_acquisition', 'Customer Acquisition Agent', 'Finds and qualifies potential LeadHut customers from permitted sources.', true),
-('sales_conversion', 'Sales Conversion Agent', 'Improves demo-to-paid conversion through reviewed sales assets and funnel experiments.', true),
+('sales_conversion', 'Sales Conversion Agent', 'Improves signup-to-paid conversion through reviewed sales assets and funnel experiments.', true),
 ('payment_billing', 'Payment & Billing Agent', 'Monitors subscription state, invoices, payment failures and billing support events.', true),
-('customer_support', 'Customer Support Agent', 'Classifies support requests and prepares responses for review.', true),
-('email_communications', 'Email & Communications Agent', 'Prepares lifecycle, onboarding and product-update communications.', true),
-('customer_success_retention', 'Customer Success & Retention Agent', 'Monitors onboarding friction, churn risks and renewal opportunities.', true),
+('customer_support', 'Customer Support Agent', 'Classifies support requests and prepares helpful responses for owner review.', true),
+('email_communications', 'Email & Communications Agent', 'Prepares onboarding, lifecycle and product-update communications.', true),
 ('finance_revenue', 'Finance & Revenue Agent', 'Prepares revenue, expense, refund and cash-flow reports from verified records.', true),
 ('analytics_growth', 'Analytics & Growth Agent', 'Reports activation, retention, conversion, traffic and revenue metrics.', true),
-('security_fraud', 'Security & Fraud Agent', 'Flags suspicious signups, abuse, fraud patterns and security events.', true),
-('product_management', 'Product Management Agent', 'Prioritizes product improvements from verified feedback and usage evidence.', true),
-('quality_assurance', 'Quality Assurance Agent', 'Runs release checklists, smoke tests and regression checks.', true),
-('partnerships', 'Partnerships Agent', 'Researches and manages potential strategic partnerships.', true),
-('affiliate_referrals', 'Affiliate & Referrals Agent', 'Manages referral and affiliate opportunities with tracked attribution.', true),
-('compliance_trust', 'Compliance & Trust Agent', 'Checks privacy, consent, opt-out, platform-policy and public claims requirements.', true)
+('security_qa_compliance', 'Security, QA & Compliance Agent', 'Coordinates security and fraud checks, release quality assurance, privacy, consent and platform-policy safeguards.', true)
 ON CONFLICT (agent_key) DO UPDATE SET
   display_name = EXCLUDED.display_name,
   responsibility = EXCLUDED.responsibility,
