@@ -236,15 +236,22 @@ export async function POST(request: Request) {
       return { ...item, email, phone, evidence, verified, score, completeness, scoreBand };
     }).sort((a,b)=>b.score-a.score);
     const savedRows: Array<{ id: string; company: string; website: string; source_url: string; notes: string; score: number; completeness: number; scoreBand: string }> = [];
+    const existingProspects = await sql`select id, company, website from prospects where workspace_id=${auth.workspaceId}`;
+    const knownCompanies = new Set(existingProspects.map(row => normalizedCompany(String(row.company || ""))).filter(Boolean));
+    const knownWebsites = new Set(existingProspects.map(row => normalizedWebsite(String(row.website || ""))).filter(Boolean));
+    let duplicatesSkipped = 0;
+    let prospectLimitReached = false;
     for (const item of scored) {
-      const existing = await sql`select id, company, website from prospects where workspace_id=${auth.workspaceId}`;
-      const duplicate = existing.find(row => normalizedCompany(String(row.company || "")) === normalizedCompany(item.company) || (!!normalizedWebsite(item.website) && normalizedWebsite(String(row.website || "")) === normalizedWebsite(item.website)));
-      if (duplicate) {
-        await event(sql, auth.workspaceId, workflowId, scoreTask, "lead_scoring", "duplicate_skipped", `Skipped possible duplicate: ${item.company}.`, { existingProspectId: duplicate.id, company: item.company, website: item.website });
+      const companyKey = normalizedCompany(item.company);
+      const websiteKey = normalizedWebsite(item.website);
+      if ((companyKey && knownCompanies.has(companyKey)) || (websiteKey && knownWebsites.has(websiteKey))) {
+        duplicatesSkipped++;
+        await event(sql, auth.workspaceId, workflowId, scoreTask, "lead_scoring", "duplicate_skipped", `Skipped possible duplicate: ${item.company}.`, { company: item.company, website: item.website });
         continue;
       }
       const allowed = await reserveFreeUsage(sql, auth.workspaceId, "prospects", 20);
       if (!allowed) {
+        prospectLimitReached = true;
         await event(sql, auth.workspaceId, workflowId, scoreTask, "lead_scoring", "free_limit_reached", "Free plan monthly prospect limit reached; remaining prospects were not saved.", { monthlyLimit: 20 });
         break;
       }
@@ -256,13 +263,15 @@ export async function POST(request: Request) {
       try {
         const inserted = await sql`insert into prospects (workspace_id, company, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, enrichment_evidence, enriched_at, verification, status, lead_score, completeness_score, score_band) values (${auth.workspaceId}, ${item.company}, ${item.website}, ${item.email}, ${item.phone}, ${notes}, ${item.sourceUrl}, ${evidence?.emailSourceUrl || ""}, ${evidence?.contactSourceUrl || ""}, ${enrichmentStatus}, ${evidenceJson}::jsonb, now(), ${verification}, 'new', ${item.score}, ${item.completeness}, ${item.scoreBand}) returning id, company, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, verification`;
         savedRows.push({ ...(inserted[0] as { id: string; company: string; website: string; source_url: string; notes: string }), score: item.score, completeness: item.completeness, scoreBand: item.scoreBand });
+        if (companyKey) knownCompanies.add(companyKey);
+        if (websiteKey) knownWebsites.add(websiteKey);
       } catch (error) {
         await releaseFreeUsage(sql, auth.workspaceId, "prospects");
         throw error;
       }
     }
     saved = savedRows.length;
-    await finishTask(sql, auth.workspaceId, workflowId, scoreTask, "lead_scoring", { candidatesScored: scored.length, saved: savedRows.length, duplicatesSkipped: candidates.length - savedRows.length, topScores: savedRows.slice(0, 10).map(item => ({ company: item.company, score: item.score, scoreBand: item.scoreBand, completeness: item.completeness })) }, `Scored ${scored.length} candidates, saved ${savedRows.length} new records, and skipped ${candidates.length - savedRows.length} possible duplicates.`);
+    await finishTask(sql, auth.workspaceId, workflowId, scoreTask, "lead_scoring", { candidatesScored: scored.length, saved: savedRows.length, duplicatesSkipped, prospectLimitReached, topScores: savedRows.slice(0, 10).map(item => ({ company: item.company, score: item.score, scoreBand: item.scoreBand, completeness: item.completeness })) }, `Scored ${scored.length} candidates, saved ${savedRows.length} new records, skipped ${duplicatesSkipped} duplicates${prospectLimitReached ? ", and stopped at the Free plan monthly limit" : ""}.`);
     completed++;
 
     const outreachTask = await beginTask(sql, auth.workspaceId, workflowId, "outreach", { prospectsToDraft: savedRows.length });
