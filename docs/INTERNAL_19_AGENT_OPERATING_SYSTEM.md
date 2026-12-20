@@ -5,7 +5,7 @@ Status: architecture and database foundation only. The one master orchestrator c
 ## Agent structure
 
 - **1 Master Agent — Master CEO Orchestrator:** assigns priorities, coordinates the 6 customer agents and 12 internal agents, monitors health and prepares owner reports.
-- **6 Customer-Facing Agents:** the existing customer workflow remains unchanged. The six roles are Business Research, Lead Discovery, Lead Verification, Lead Enrichment, Outreach & Campaign, and Reply & Follow-up. These work only inside each customer's private workspace.
+- **6 Customer-Facing Agents:** the existing customer workflow remains unchanged. The six roles are Lead Finder, Lead Enrichment, Lead Scoring, Outreach Drafts, Outbound Delivery, and Reply & Follow-up. These work only inside each customer's private workspace.
 - **12 Internal Business Agents:** operate LeadHut AI itself. They do not run customer campaigns or access customer lead data.
 
 ## The 12 internal business agents
