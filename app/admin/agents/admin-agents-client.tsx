@@ -37,6 +37,8 @@ export default function AdminAgentsClient() {
   }
 
   const latestFor = (key: string) => snapshot?.runs.find(run => run.agent_key === key);
+  const masterAgent = snapshot?.agents.find(agent => agent.agent_key === "ceo_orchestrator");
+  const businessAgents = snapshot?.agents.filter(agent => agent.agent_key !== "ceo_orchestrator") || [];
   const summary = report?.summary as { pagesChecked?: number; high?: number; medium?: number; low?: number } | undefined;
   const findings = Array.isArray(report?.findings) ? report.findings as Array<{ severity: string; code: string; message: string; url: string }> : [];
 
@@ -46,14 +48,16 @@ export default function AdminAgentsClient() {
       <div className="buyer-plan-note"><b>System boundary:</b> These agents operate LeadHut AI itself. They cannot read customer workspaces or send customer campaigns.</div>
       {error && <p className="buyer-search-error" role="alert">{error}</p>}
       {message && <p className="buyer-plan-note" role="status">{message}</p>}
+      <div className="buyer-plan-note"><b>Master Agent · 01</b><p>{masterAgent?.responsibility || "Master orchestrator definition is loading."}</p><small>Coordinator runtime: not enabled yet · no autonomous actions are running.</small></div>
+      <h3>12 Internal Business Agents</h3>
       <div className="buyer-segment-grid">
-        {(snapshot?.agents || []).map((agent, index) => {
+        {businessAgents.map((agent, index) => {
           const run = latestFor(agent.agent_key);
           return <article className="buyer-segment" key={agent.agent_key}>
-            <span className="buyer-segment-number">{agent.agent_key === "ceo_orchestrator" ? "MASTER ORCHESTRATOR" : "INTERNAL AGENT " + String(index).padStart(2, "0")}</span>
+            <span className="buyer-segment-number">INTERNAL AGENT {String(index + 1).padStart(2, "0")}</span>
             <h3>{agent.display_name}</h3>
             <p>{agent.responsibility}</p>
-            <small>{run ? "Latest run: " + run.status : "Not run yet · setup pending"}</small>
+            <small>{run ? "Latest run: " + run.status : "Not connected · setup pending"}</small>
             {agent.agent_key === "master_seo" && <button type="button" className="btn btn-primary" onClick={runSeoAudit} disabled={busy}>{busy ? "Auditing..." : "Run read-only SEO audit →"}</button>}
           </article>;
         })}
