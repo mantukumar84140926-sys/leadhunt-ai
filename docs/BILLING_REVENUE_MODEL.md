@@ -76,3 +76,15 @@ Evaluate Paddle first as Merchant of Record for a global software subscription s
 - Never sell access to integrations that are not connected and working.
 - No hidden auto-renewal; clearly disclose recurring billing and cancellation.
 - Keep free tier small enough to demonstrate value while protecting expensive API usage with server-side quotas.
+
+## Current Free Plan implementation status (December 2026)
+
+The proposed 25-credit allowance above is not the current live entitlement and must not be represented as active billing. The current backend implementation uses separate monthly quotas while the credit-ledger and payment-provider system remain unimplemented:
+
+- Up to 20 newly saved prospects per workspace per calendar month.
+- Up to 10 newly created outreach drafts per workspace per calendar month.
+- Editing an existing saved draft does not consume another draft slot.
+- Monthly usage is stored server-side in `free_plan_usage`; the API enforces the limits during manual prospect saves and automated research/draft creation.
+- No paid subscription, checkout, credit-pack purchase, analysis quota, or provider webhook is live yet.
+
+Before launch pricing is displayed as an active offer, reconcile these interim quotas with the final credit-based entitlement model and test concurrent usage reservations, month-boundary behavior, and failed workflow recovery.
