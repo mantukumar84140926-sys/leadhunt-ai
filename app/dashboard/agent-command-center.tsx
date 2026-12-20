@@ -95,7 +95,7 @@ export default function AgentCommandCenter({ cloudToken, website, profile, onPro
     let currentHost = "";
     try { currentHost = new URL(website).hostname.toLowerCase().replace(/^www\\./, ""); } catch { return; }
     const alreadyResearched = snapshot.tasks.some(task => {
-      if (task.agent_key !== "lead_finder" || typeof task.input?.website !== "string") return false;
+      if (task.agent_key !== "lead_finder" || !["completed", "running"].includes(task.status) || typeof task.input?.website !== "string") return false;
       try { return new URL(task.input.website).hostname.toLowerCase().replace(/^www\\./, "") === currentHost; }
       catch { return false; }
     });
