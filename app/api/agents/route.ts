@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getSql } from "@/lib/db";
 import { getWorkspaceId, isSameOrigin } from "@/lib/workspace-auth";
+import { reserveFreeUsage, releaseFreeUsage } from "@/lib/free-usage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -234,13 +235,23 @@ export async function POST(request: Request) {
         await event(sql, auth.workspaceId, workflowId, scoreTask, "lead_scoring", "duplicate_skipped", `Skipped possible duplicate: ${item.company}.`, { existingProspectId: duplicate.id, company: item.company, website: item.website });
         continue;
       }
+      const allowed = await reserveFreeUsage(sql, auth.workspaceId, "prospects", 20);
+      if (!allowed) {
+        await event(sql, auth.workspaceId, workflowId, scoreTask, "lead_scoring", "free_limit_reached", "Free plan monthly prospect limit reached; remaining prospects were not saved.", { monthlyLimit: 20 });
+        break;
+      }
       const evidence = item.evidence;
       const evidenceJson = JSON.stringify({ sources: evidence?.sources || [], checkedAt: new Date().toISOString(), method: "Tavily public website extraction", publicContactEvidence: Boolean(item.verified) });
       const verification = item.verified ? "verified" : "unverified";
       const enrichmentStatus = evidence?.status || "partial";
       const notes = [item.notes || "Found through public web research.", item.email ? "Public email listed on company website: " + item.email : "", item.phone ? "Public phone listed on company website: " + item.phone : ""].filter(Boolean).join("\n").slice(0, 1800);
-      const inserted = await sql`insert into prospects (workspace_id, company, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, enrichment_evidence, enriched_at, verification, status, lead_score, completeness_score, score_band) values (${auth.workspaceId}, ${item.company}, ${item.website}, ${item.email}, ${item.phone}, ${notes}, ${item.sourceUrl}, ${evidence?.emailSourceUrl || ""}, ${evidence?.contactSourceUrl || ""}, ${enrichmentStatus}, ${evidenceJson}::jsonb, now(), ${verification}, 'new', ${item.score}, ${item.completeness}, ${item.scoreBand}) returning id, company, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, verification`;
-      savedRows.push({ ...(inserted[0] as { id: string; company: string; website: string; source_url: string; notes: string }), score: item.score, completeness: item.completeness, scoreBand: item.scoreBand });
+      try {
+        const inserted = await sql`insert into prospects (workspace_id, company, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, enrichment_evidence, enriched_at, verification, status, lead_score, completeness_score, score_band) values (${auth.workspaceId}, ${item.company}, ${item.website}, ${item.email}, ${item.phone}, ${notes}, ${item.sourceUrl}, ${evidence?.emailSourceUrl || ""}, ${evidence?.contactSourceUrl || ""}, ${enrichmentStatus}, ${evidenceJson}::jsonb, now(), ${verification}, 'new', ${item.score}, ${item.completeness}, ${item.scoreBand}) returning id, company, website, email, phone, notes, source_url, email_source_url, contact_source_url, enrichment_status, verification`;
+        savedRows.push({ ...(inserted[0] as { id: string; company: string; website: string; source_url: string; notes: string }), score: item.score, completeness: item.completeness, scoreBand: item.scoreBand });
+      } catch (error) {
+        await releaseFreeUsage(sql, auth.workspaceId, "prospects");
+        throw error;
+      }
     }
     saved = savedRows.length;
     await finishTask(sql, auth.workspaceId, workflowId, scoreTask, "lead_scoring", { candidatesScored: scored.length, saved: savedRows.length, duplicatesSkipped: candidates.length - savedRows.length, topScores: savedRows.slice(0, 10).map(item => ({ company: item.company, score: item.score, scoreBand: item.scoreBand, completeness: item.completeness })) }, `Scored ${scored.length} candidates, saved ${savedRows.length} new records, and skipped ${candidates.length - savedRows.length} possible duplicates.`);
@@ -249,9 +260,19 @@ export async function POST(request: Request) {
     const outreachTask = await beginTask(sql, auth.workspaceId, workflowId, "outreach", { prospectsToDraft: savedRows.length });
     taskIds.outreach = outreachTask;
     for (const item of savedRows) {
+      const allowed = await reserveFreeUsage(sql, auth.workspaceId, "drafts", 10);
+      if (!allowed) {
+        await event(sql, auth.workspaceId, workflowId, outreachTask, "outreach", "free_limit_reached", "Free plan monthly draft limit reached; remaining drafts were not created.", { monthlyLimit: 10 });
+        break;
+      }
       const bodyText = `Hi there,\n\nI came across ${item.company} while researching businesses in this space. I’m reaching out from ${source.hostname} to explore whether there may be a relevant fit or partnership.\n\nWould you be open to a brief conversation?\n\nBest regards`;
-      await sql`insert into outreach_drafts (workspace_id, prospect_id, company, channel, subject, body, status) values (${auth.workspaceId}, ${item.id}::uuid, ${item.company}, 'email', ${"Potential fit / partnership discussion"}, ${bodyText}, 'draft')`;
-      drafts++;
+      try {
+        await sql`insert into outreach_drafts (workspace_id, prospect_id, company, channel, subject, body, status) values (${auth.workspaceId}, ${item.id}::uuid, ${item.company}, 'email', ${"Potential fit / partnership discussion"}, ${bodyText}, 'draft')`;
+        drafts++;
+      } catch (error) {
+        await releaseFreeUsage(sql, auth.workspaceId, "drafts");
+        throw error;
+      }
     }
     await finishTask(sql, auth.workspaceId, workflowId, outreachTask, "outreach", { draftsCreated: drafts, delivery: "not_sent" }, `Created ${drafts} email drafts for review. No messages were sent.`);
     completed++;
