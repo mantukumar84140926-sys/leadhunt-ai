@@ -92,7 +92,7 @@ export default function AdminAgentsClient() {
             {agent.agent_key === "master_seo"
               ? <button type="button" className="btn btn-primary" onClick={runSeoAudit} disabled={busy}>{busy ? "Auditing..." : "Run read-only SEO audit →"}</button>
               : <button type="button" className="btn btn-primary" onClick={() => runInternalAgent(agent.agent_key)} disabled={busy}>{runningAgent === agent.agent_key ? "Running..." : "Run agent →"}</button>}
-            {agentReports[agent.agent_key] && <details><summary>Latest execution report</summary><pre className="buyer-agent-report">{JSON.stringify(agentReports[agent.agent_key], null, 2)}</pre></details>}
+            {savedReport && Object.keys(savedReport).length > 0 && <details><summary>Latest execution report</summary><pre className="buyer-agent-report">{JSON.stringify(savedReport, null, 2)}</pre></details>}
           </article>;
         })}
       </div>
