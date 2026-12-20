@@ -42,7 +42,7 @@ export default function AdminAgentsClient() {
 
   return <main className="dashboard-shell">
     <section className="panel">
-      <div className="panel-title"><div><span className="panel-icon purple">✦</span><div><h2>LeadHut Internal AI Operations</h2><p>Owner-only control room · 19 internal agents · customer agents are separate</p></div></div><span className="step-pill">INTERNAL</span></div>
+      <div className="panel-title"><div><span className="panel-icon purple">✦</span><div><h2>LeadHut Internal AI Operations</h2><p>Owner-only control room · 1 master + 12 internal agents · 6 customer agents are separate</p></div></div><span className="step-pill">INTERNAL</span></div>
       <div className="buyer-plan-note"><b>System boundary:</b> These agents operate LeadHut AI itself. They cannot read customer workspaces or send customer campaigns.</div>
       {error && <p className="buyer-search-error" role="alert">{error}</p>}
       {message && <p className="buyer-plan-note" role="status">{message}</p>}
@@ -50,7 +50,7 @@ export default function AdminAgentsClient() {
         {(snapshot?.agents || []).map((agent, index) => {
           const run = latestFor(agent.agent_key);
           return <article className="buyer-segment" key={agent.agent_key}>
-            <span className="buyer-segment-number">INTERNAL AGENT {String(index + 1).padStart(2, "0")}</span>
+            <span className="buyer-segment-number">{agent.agent_key === "ceo_orchestrator" ? "MASTER ORCHESTRATOR" : "INTERNAL AGENT " + String(index).padStart(2, "0")}</span>
             <h3>{agent.display_name}</h3>
             <p>{agent.responsibility}</p>
             <small>{run ? "Latest run: " + run.status : "Not run yet · setup pending"}</small>
