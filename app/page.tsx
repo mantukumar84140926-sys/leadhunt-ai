@@ -7,9 +7,7 @@ const features = [
 ];
 
 const plans = [
-  { name: "Free forever", price: "₹0", suffix: "/ month", desc: "Explore the workflow with no card required.", items: ["1 website analysis", "20 potential prospects / month", "10 message drafts / month", "Manual approval before sending"], featured: true },
-  { name: "Basic", price: "₹999", suffix: "/ month", desc: "For a solo founder getting started.", items: ["200 potential prospects / month", "100 message drafts", "Email outreach workspace", "Reply draft workspace"], featured: false },
-  { name: "Professional", price: "₹2,999", suffix: "/ month", desc: "For teams building a repeatable pipeline.", items: ["1,000 potential prospects / month", "500 message drafts", "Multiple campaigns", "Pipeline analytics"], featured: false },
+  { name: "Free forever", price: "₹0", suffix: "/ month", desc: "Explore the workflow with no card required.", items: ["1 business website workflow", "20 potential prospects / month", "10 message drafts / month", "Manual approval before sending"], featured: true },
 ];
 
 export default function Home() {
@@ -53,7 +51,7 @@ export default function Home() {
       <section className="section wrap pricing-section" id="pricing">
         <div className="section-heading"><div className="eyebrow">SIMPLE, TRANSPARENT PRICING</div><h2>Start free. <em>Grow when ready.</em></h2><p>Your free plan stays free. Upgrade only when you need more capacity.</p></div>
         <div className="pricing-grid">{plans.map((p) => <article className={p.featured ? "price-card featured" : "price-card"} key={p.name}>{p.featured && <div className="popular-tag">LIFETIME FREE</div>}<h3>{p.name}</h3><p className="plan-desc">{p.desc}</p><div className="price"><strong>{p.price}</strong><span>{p.suffix}</span></div><Link className={p.featured ? "btn btn-primary price-cta" : "btn btn-outline price-cta"} href="/dashboard">{p.featured ? "Start for free" : "Explore plan"} <span>→</span></Link><div className="plan-divider" /><ul>{p.items.map((item) => <li key={item}><span>✓</span>{item}</li>)}</ul></article>)}</div>
-        <p className="pricing-note">Potential prospects are not guaranteed buyers. Channel availability, usage limits, and third-party fees may vary by integration and region.</p>
+        <p className="pricing-note">Paid subscriptions and extra credit packs are being prepared and are not available for purchase yet. We’ll publish verified prices and included limits only after checkout, billing and usage enforcement are live. Potential prospects are not guaranteed buyers; channel availability and third-party fees may vary by integration and region.</p>
       </section>
 
       <footer className="footer"><div className="wrap footer-inner"><Link className="brand" href="/"><span className="brand-mark">LH</span><span>Lead<span className="brand-accent">Hunt</span> AI</span></Link><span>Thoughtful prospecting. Human-approved outreach.</span><span>© 2026 LeadHunt AI</span></div></footer>
