@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     const runCounts: Record<string, number> = {};
     for (const run of runs) runCounts[run.status] = (runCounts[run.status] || 0) + 1;
     const configured = agents.filter(agent => agent.agent_key !== "ceo_orchestrator");
-    const connected = new Set(runs.map((run: { agent_key: string }) => run.agent_key));
+    const connected = new Set(runs.map(run => run.agent_key));
     const agentsWithoutRecordedRuns = configured.filter(agent => !connected.has(agent.agent_key)).map(agent => ({ key: agent.agent_key, name: agent.display_name }));
     const recommendations = [
       { priority: "P0", task: "Complete owner preview sign-in and run the read-only Master SEO audit.", reason: "This is the first live validation gate for the internal control room." },
