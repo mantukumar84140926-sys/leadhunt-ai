@@ -1,0 +1,70 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+type Agent = { agent_key: string; display_name: string; responsibility: string; enabled: boolean; approval_required: boolean };
+type Run = { id: string; agent_key: string; status: string; output: Record<string, unknown>; error_message: string; created_at: string };
+type Snapshot = { agents: Agent[]; runs: Run[]; events: Array<{ id: number; agent_key: string; event_type: string; message: string; created_at: string }> };
+
+export default function AdminAgentsClient() {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [report, setReport] = useState<Record<string, unknown> | null>(null);
+
+  async function refresh() {
+    const response = await fetch("/api/admin/agents", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load internal agents.");
+    setSnapshot(data as Snapshot);
+  }
+
+  useEffect(() => { void refresh().catch(err => setError(err instanceof Error ? err.message : "Could not load internal agents.")); }, []);
+
+  async function runSeoAudit() {
+    if (busy) return;
+    setBusy(true); setError(""); setMessage("Master SEO Agent is checking the public site. This is read-only.");
+    try {
+      const response = await fetch("/api/admin/agents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agentKey: "master_seo", action: "run_read_only_audit" }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "SEO audit failed.");
+      setReport(data.report as Record<string, unknown>);
+      setMessage("SEO audit completed. No website content or settings were changed.");
+      await refresh();
+    } catch (err) { setError(err instanceof Error ? err.message : "SEO audit failed."); }
+    finally { setBusy(false); }
+  }
+
+  const latestFor = (key: string) => snapshot?.runs.find(run => run.agent_key === key);
+  const summary = report?.summary as { pagesChecked?: number; high?: number; medium?: number; low?: number } | undefined;
+  const findings = Array.isArray(report?.findings) ? report.findings as Array<{ severity: string; code: string; message: string; url: string }> : [];
+
+  return <main className="dashboard-shell">
+    <section className="panel">
+      <div className="panel-title"><div><span className="panel-icon purple">✦</span><div><h2>LeadHut Internal AI Operations</h2><p>Owner-only control room · 19 internal agents · customer agents are separate</p></div></div><span className="step-pill">INTERNAL</span></div>
+      <div className="buyer-plan-note"><b>System boundary:</b> These agents operate LeadHut AI itself. They cannot read customer workspaces or send customer campaigns.</div>
+      {error && <p className="buyer-search-error" role="alert">{error}</p>}
+      {message && <p className="buyer-plan-note" role="status">{message}</p>}
+      <div className="buyer-segment-grid">
+        {(snapshot?.agents || []).map((agent, index) => {
+          const run = latestFor(agent.agent_key);
+          return <article className="buyer-segment" key={agent.agent_key}>
+            <span className="buyer-segment-number">INTERNAL AGENT {String(index + 1).padStart(2, "0")}</span>
+            <h3>{agent.display_name}</h3>
+            <p>{agent.responsibility}</p>
+            <small>{run ? "Latest run: " + run.status : "Not run yet · setup pending"}</small>
+            {agent.agent_key === "master_seo" && <button type="button" className="btn btn-primary" onClick={runSeoAudit} disabled={busy}>{busy ? "Auditing..." : "Run read-only SEO audit →"}</button>}
+          </article>;
+        })}
+      </div>
+      {report && <div className="buyer-live-results">
+        <b>Master SEO Agent — latest report</b>
+        <p>{summary?.pagesChecked ?? 0} pages checked · {summary?.high ?? 0} high · {summary?.medium ?? 0} medium · {summary?.low ?? 0} low findings</p>
+        {findings.length ? findings.slice(0, 30).map((item, index) => <article key={item.code + item.url + index}><b>{item.severity.toUpperCase()} · {item.code}</b><p>{item.message}</p><small>{item.url}</small></article>) : <p>No technical findings were detected in the checked pages.</p>}
+        <small>Read-only report. Search Console integration is not connected yet.</small>
+      </div>}
+      <div className="buyer-live-results"><b>Internal activity log</b>{snapshot?.events?.length ? snapshot.events.slice(0, 15).map(item => <article key={item.id}><b>{item.agent_key.replaceAll("_", " ")} · {item.event_type}</b><p>{item.message}</p><small>{new Date(item.created_at).toLocaleString()}</small></article>) : <p>No internal agent activity recorded yet.</p>}</div>
+    </section>
+  </main>;
+}
