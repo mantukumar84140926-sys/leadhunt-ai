@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { getSql } from "@/lib/db";
 import { hashSessionToken, readCookie, SESSION_COOKIE } from "@/lib/account-auth";
 
