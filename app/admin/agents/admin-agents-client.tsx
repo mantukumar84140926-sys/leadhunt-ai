@@ -12,7 +12,7 @@ export default function AdminAgentsClient() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [report, setReport] = useState<Record<string, unknown> | null>(null);
-  const [masterReport, setMasterReport] = useState<Record<string, unknown> | null>(null);
+  const [masterReport, setMasterReport] = useState<Record<string, unknown> | null>(null);\n  const [agentReports, setAgentReports] = useState<Record<string, Record<string, unknown>>>({});\n  const [runningAgent, setRunningAgent] = useState("");
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/admin/agents", { cache: "no-store" });
@@ -35,6 +35,20 @@ export default function AdminAgentsClient() {
       await refresh();
     } catch (err) { setError(err instanceof Error ? err.message : "Master review failed."); }
     finally { setBusy(false); }
+  }
+
+  async function runInternalAgent(agentKey: string) {
+    if (busy) return;
+    setBusy(true); setRunningAgent(agentKey); setError(""); setMessage("Internal agent is executing its operational workflow. External actions remain disabled.");
+    try {
+      const response = await fetch("/api/admin/agents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agentKey, action: "run" }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Internal agent execution failed.");
+      setAgentReports(current => ({ ...current, [agentKey]: data.report as Record<string, unknown> }));
+      setMessage("Agent run completed and its report was saved. No external message, payment or publishing action was performed.");
+      await refresh();
+    } catch (err) { setError(err instanceof Error ? err.message : "Internal agent execution failed."); }
+    finally { setBusy(false); setRunningAgent(""); }
   }
 
   async function runSeoAudit() {
@@ -73,7 +87,10 @@ export default function AdminAgentsClient() {
             <h3>{agent.display_name}</h3>
             <p>{agent.responsibility}</p>
             <small>{run ? "Latest run: " + run.status : "Not connected · setup pending"}</small>
-            {agent.agent_key === "master_seo" && <button type="button" className="btn btn-primary" onClick={runSeoAudit} disabled={busy}>{busy ? "Auditing..." : "Run read-only SEO audit →"}</button>}
+            {agent.agent_key === "master_seo"
+              ? <button type="button" className="btn btn-primary" onClick={runSeoAudit} disabled={busy}>{busy ? "Auditing..." : "Run read-only SEO audit →"}</button>
+              : <button type="button" className="btn btn-primary" onClick={() => runInternalAgent(agent.agent_key)} disabled={busy}>{runningAgent === agent.agent_key ? "Running..." : "Run agent →"}</button>}
+            {agentReports[agent.agent_key] && <details><summary>Latest execution report</summary><pre className="buyer-agent-report">{JSON.stringify(agentReports[agent.agent_key], null, 2)}</pre></details>}
           </article>;
         })}
       </div>
