@@ -145,9 +145,12 @@ export async function GET(request: Request) {
     const currentAgents = agents.map(agent => agent.key === "outbound_delivery" ? { ...agent, availability: gmailCanSend ? "connected" : "not_connected" } : agent.key === "reply_followup" ? { ...agent, availability: gmailCanRead ? "connected" : "not_connected" } : agent);
     const usage = { prospects: 0, drafts: 0, analyses: 0 };
     for (const row of usageRows) {
-      if (row.feature === "prospects" || row.feature === "drafts" || row.feature === "analyses") usage[row.feature] = Number(row.used || 0);
+      const feature = String(row.feature);
+      if (feature === "prospects" || feature === "drafts" || feature === "analyses") {
+        usage[feature as keyof typeof usage] = Number(row.used || 0);
+      }
     }
-    return NextResponse.json({ ok: true, tasks, events, replies, prospects: counts[0] || { total: 0, verified: 0 }, agents: currentAgents, freeUsage: usage, freeLimits: { prospects: 20, drafts: 10, analyses: 1 } });
+    return NextResponse.json({ ok: true, tasks, events, replies, prospects: counts[0] || { total: 0, verified: 0 }, agents: currentAgents, freeUsage: usage, freeLimits: { prospects: 20, drafts: 10 } });
   } catch {
     return NextResponse.json({ error: "Could not load agent activity." }, { status: 503 });
   }
