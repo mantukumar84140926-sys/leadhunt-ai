@@ -65,4 +65,7 @@ Status: architecture and database foundation only. These owner-only agents are s
 
 - Six customer-facing agent workflow and command center exist in the current app, but sending and reply automation remain integration-dependent.
 - Production is currently on commit `ed4f6d3`; newer `main` commits have passing CI but are not yet reflected in the production deployment.
-- This branch adds only the internal-agent catalog and persistence foundation. It does not activate internal agents, SEO crawling, publishing, billing or autonomous outbound marketing.
+- This branch adds the internal-agent catalog, isolated run/event storage, owner-gated admin dashboard/API, and a read-only Master SEO audit endpoint.
+- Only the Master SEO read-only audit is executable in this phase. The other eighteen roles are catalogued but not yet connected to live tools or schedules.
+- The audit requires the database migration plus `LEADHUT_ADMIN_EMAIL` and `LEADHUT_CANONICAL_URL` environment variables. Until those are configured and the branch is reviewed/released, the owner dashboard is not active.
+- Search Console credentials are not connected. The audit does not publish changes, submit indexing requests, alter robots/canonical settings, send messages, or spend money.
