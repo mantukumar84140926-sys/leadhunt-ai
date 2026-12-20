@@ -38,6 +38,7 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.toLowerCase().includes("workspace_users_email_lower_uidx") || message.toLowerCase().includes("duplicate key")) return NextResponse.json({ error: "An account with this email already exists. Please sign in." }, { status: 409 });
-    return NextResponse.json({ error: "We couldn't create your account. Please try again." }, { status: 500 });
+    console.error("[LeadHut signup] account creation failed", { name: error instanceof Error ? error.name : "UnknownError", message: error instanceof Error ? error.message : "Unknown failure" });
+    return NextResponse.json({ error: "We couldn't create your account. Please try again.", code: "SIGNUP_FAILED" }, { status: 500 });
   }
 }
