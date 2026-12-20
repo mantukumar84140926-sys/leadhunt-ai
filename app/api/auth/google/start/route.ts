@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const clientId = process.env.GOOGLE_CLIENT_ID;
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI;
+  const redirectUri = process.env.GOOGLE_AUTH_REDIRECT_URI;
   if (!clientId || !redirectUri) {
     return NextResponse.redirect(new URL("/login?error=google_not_configured", request.url));
   }
