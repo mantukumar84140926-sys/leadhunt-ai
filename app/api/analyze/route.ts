@@ -1,8 +1,10 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { NextResponse } from "next/server";
+import { getWorkspaceId, isSameOrigin } from "@/lib/workspace-auth";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 const MAX_BYTES = 1_000_000;
 const STOP_WORDS = new Set("about after again also among been being between both could each from have into just more most other over such than that their them then there these they this through under very what when where which while with your you our are for the and www com http https home page welcome".split(" "));
 
@@ -138,7 +140,10 @@ async function readLimited(response: Response) {
 }
 
 export async function POST(request: Request) {
+  if (!isSameOrigin(request)) return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
   try {
+    const workspaceId = await getWorkspaceId(request);
+    if (!workspaceId) return NextResponse.json({ error: "Please sign in to analyze a website." }, { status: 401 });
     const body = await request.json() as { url?: unknown };
     if (typeof body.url !== "string" || body.url.length > 2048) {
       return NextResponse.json({ error: "Please enter a valid website URL." }, { status: 400 });
