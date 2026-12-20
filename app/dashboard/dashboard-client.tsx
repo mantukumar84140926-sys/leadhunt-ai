@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import BuyerDiscovery from "./buyer-discovery";
 import OutreachDraftBuilder from "./outreach-draft-builder";
 import AgentCommandCenter from "./agent-command-center";
 
@@ -183,7 +182,7 @@ export default function DashboardClient() {
       const result = payload.analysis as WebsiteAnalysis;
       setAnalysis(result);
       setSubmitted(true);
-      setNotice("Website analysis complete. Review the extracted details before using them.");
+      setNotice("Website analyzed. LeadHut AI is automatically researching potential customers now.");
       try {
         window.localStorage.setItem("buyer-hunter-website-analysis-v1", JSON.stringify(result));
       } catch {
@@ -290,13 +289,6 @@ export default function DashboardClient() {
     setNotice("Prospect CSV exported. Store the file securely and use contact details only with appropriate permission.");
   }
 
-  function prepareProspectResearch(segmentName: string, reason: string) {
-    setNotes((current) => current ? current + " · " + segmentName + ": " + reason : segmentName + ": " + reason);
-    setNotice("Research segment added to your notes. Find a real company and verify its details before saving.");
-    document.getElementById("prospect-company")?.focus();
-    document.getElementById("leads")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
   function editProspect(item: Prospect) {
     setEditingProspectId(item.id);
     setCompany(item.company);
@@ -375,7 +367,7 @@ export default function DashboardClient() {
           <div className="stat-grid"><div className="stat-card"><span>Prospects in workspace</span><strong>{prospects.length}</strong><div className="stat-foot">Saved and discovered business records</div></div><div className="stat-card"><span>Agent workflow</span><strong>Live</strong><div className="stat-foot">Watch the six-agent Command Center above</div></div><div className="stat-card"><span>Sending safeguard</span><strong>Approval required</strong><div className="stat-foot">Email sends only after approval and your explicit action</div></div><div className="stat-card"><span>Reply handling</span><strong>Review first</strong><div className="stat-foot">Gmail replies are classified for review, never auto-replied</div></div></div>
 
           <div className="dash-grid">
-            <section className="panel website-panel" id="website"><div className="panel-title"><div><span className="panel-icon">⌘</span><div><h2>Business website</h2><p>Paste your business link. After analysis, the AI agents start researching potential customers.</p></div></div><span className="step-pill">STEP 01</span></div><form className="website-form" onSubmit={analyze}><label htmlFor="business-url">Business website URL</label><div className="url-input"><span>↗</span><input id="business-url" type="url" placeholder="https://yourbusiness.com" value={url} onChange={(e) => { setUrl(e.target.value); setAnalysis(null); setSubmitted(false); }} required /><button type="submit" disabled={analyzing}>{analyzing ? "Analyzing..." : "Analyze website →"}</button></div><small>LeadHut reads public website information, then starts the live lead-research workflow. No login-protected pages are accessed.</small>
+            <section className="panel website-panel" id="website"><div className="panel-title"><div><span className="panel-icon">⌘</span><div><h2>Business website</h2><p>Paste your business link. After analysis, the AI agents start researching potential customers.</p></div></div><span className="step-pill">STEP 01</span></div><form className="website-form" onSubmit={analyze}><label htmlFor="business-url">Business website URL</label><div className="url-input"><span>↗</span><input id="business-url" type="url" placeholder="https://yourbusiness.com" value={url} onChange={(e) => { setUrl(e.target.value); setAnalysis(null); setSubmitted(false); }} required /><button type="submit" disabled={analyzing}>{analyzing ? "Analyzing..." : "Analyze & find customers →"}</button></div><small>LeadHut reads public website information, then starts the live lead-research workflow. No login-protected pages are accessed.</small>
               {analyzing && <div className="analysis-loading">Reading the public website and preparing its business profile...</div>}
               {analysisError && <div className="analysis-error" role="alert">{analysisError}</div>}
               {submitted && analysis && <div className="analysis-result">
@@ -389,9 +381,9 @@ export default function DashboardClient() {
             <section className="panel setup-panel"><div className="panel-title"><div><span className="panel-icon purple">✦</span><div><h2>Your next steps</h2><p>A simple path to your first campaign.</p></div></div></div><div className="check-list"><div><span className="check-empty">1</span><div><b>Add your business website</b><small>Save the site you want to research.</small></div><span className="todo-tag">START HERE</span></div><div><span className="check-empty">2</span><div><b>Review discovered prospects</b><small>LeadHut researches and saves candidates automatically; add one manually only if needed.</small></div></div><div><span className="check-empty">3</span><div><b>Review outreach drafts</b><small>Nothing is sent automatically.</small></div></div></div></section>
           </div>
 
-          {analysis && <BuyerDiscovery analysis={analysis} onPrepareProspect={prepareProspectResearch} cloudToken={cloudToken} />}
-
           <section className="panel prospects-panel" id="leads"><div className="panel-title"><div><span className="panel-icon green">◎</span><div><h2>Discovered prospects</h2><p>AI-researched businesses appear here automatically. You can also add a record manually.</p></div></div><span className="step-pill">{prospects.length} SAVED</span></div>
+            <details className="manual-prospect-details">
+              <summary>Add a prospect manually (optional)</summary>
             <form className="website-form" onSubmit={addProspect}>
               <label htmlFor="prospect-company">Company / business name *</label><div className="url-input"><input id="prospect-company" type="text" placeholder="Example: Acme Retail" value={company} onChange={(e) => setCompany(e.target.value)} required maxLength={100} /></div>
               <div className="prospect-form-grid">
@@ -407,6 +399,7 @@ export default function DashboardClient() {
               {editingProspectId && <button className="btn btn-small btn-outline" type="button" onClick={cancelProspectEdit}>Cancel editing</button>}
               
             </form>
+            </details>
             <div className="prospect-filter-row" aria-label="Filter prospects">
               <label htmlFor="prospect-search">Search</label>
               <input id="prospect-search" type="search" value={prospectSearch} onChange={(e) => setProspectSearch(e.target.value)} placeholder="Company, contact, email..." />
