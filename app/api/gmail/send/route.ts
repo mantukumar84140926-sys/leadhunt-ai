@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createDecipheriv, createCipheriv, randomBytes } from "node:crypto";
+import { createDecipheriv, createCipheriv, randomBytes, randomUUID } from "node:crypto";
 import { getSql } from "@/lib/db";
 import { getWorkspaceId, isSameOrigin } from "@/lib/workspace-auth";
 
@@ -65,6 +65,8 @@ export async function POST(request: Request) {
   let claimed = false;
   let gmailAccepted = false;
   let deliveryAttempted = false;
+  let workflowId = "";
+  let taskId = "";
   const sql = getSql();
   try {
     const body = await request.json() as { draftId?: unknown };
@@ -101,6 +103,10 @@ export async function POST(request: Request) {
     }
     claimed = true;
     const draft = rows[0] as { id: string; subject: string; body: string; company: string; recipient: string };
+    workflowId = randomUUID();
+    const taskRows = await sql`insert into agent_tasks (workspace_id, workflow_id, agent_key, status, input, started_at, attempt_count) values (${auth.workspaceId}, ${workflowId}::uuid, 'outbound_delivery', 'running', ${JSON.stringify({ draftId, company: draft.company, channel: "email" })}::jsonb, now(), 1) returning id`;
+    taskId = String(taskRows[0].id);
+    await sql`insert into agent_events (workspace_id, workflow_id, task_id, agent_key, event_type, message, details) values (${auth.workspaceId}, ${workflowId}::uuid, ${taskId}::uuid, 'outbound_delivery', 'started', 'Outbound Delivery started for an approved email.', ${JSON.stringify({ draftId, company: draft.company })}::jsonb)`;
 
     const connections = await sql`select email, encrypted_tokens, scope from workspace_gmail_connections where workspace_id = ${auth.workspaceId} limit 1`;
     if (!connections.length) throw new Error("Connect Gmail before sending an approved email.");
@@ -136,13 +142,21 @@ export async function POST(request: Request) {
     gmailAccepted = true;
 
     await sql`update outreach_drafts set status = 'sent', sent_at = now(), updated_at = now() where id = ${draft.id}::uuid and workspace_id = ${auth.workspaceId} and status = 'sending'`;
-    await sql`insert into agent_events (workspace_id, agent_key, event_type, message, details) values (${auth.workspaceId}, 'outbound_delivery', 'email_sent', ${"Approved email sent to " + draft.recipient}, ${JSON.stringify({ draftId: draft.id, company: draft.company, gmailMessageId: gmailResult.id, threadId: gmailResult.threadId || null })}::jsonb)`;
+    await sql`update agent_tasks set status='completed', output=${JSON.stringify({ status: "sent", company: draft.company, gmailMessageId: gmailResult.id, threadId: gmailResult.threadId || null })}::jsonb, finished_at=now(), updated_at=now() where id=${taskId}::uuid and workspace_id=${auth.workspaceId}`;
+    await sql`insert into agent_events (workspace_id, workflow_id, task_id, agent_key, event_type, message, details) values (${auth.workspaceId}, ${workflowId}::uuid, ${taskId}::uuid, 'outbound_delivery', 'completed', ${"Approved email sent to " + draft.recipient}, ${JSON.stringify({ draftId: draft.id, company: draft.company, gmailMessageId: gmailResult.id, threadId: gmailResult.threadId || null })}::jsonb)`;
     return NextResponse.json({ ok: true, status: "sent", message: "Email sent successfully through the connected Gmail account." });
   } catch (error) {
     if (claimed && draftId && !gmailAccepted && !deliveryAttempted) {
       try {
         await sql`update outreach_drafts set status = 'approved', updated_at = now() where id = ${draftId}::uuid and workspace_id = ${auth.workspaceId} and status = 'sending'`;
         await sql`insert into agent_events (workspace_id, agent_key, event_type, message, details) values (${auth.workspaceId}, 'outbound_delivery', 'email_send_failed', 'Approved email was not confirmed as sent.', ${JSON.stringify({ draftId, error: error instanceof Error ? error.message : "Unknown send error" })}::jsonb)`;
+      } catch {}
+    }
+    if (taskId && workflowId) {
+      try {
+        const uncertain = deliveryAttempted && !gmailAccepted;
+        await sql`update agent_tasks set status='failed', error_message=${(uncertain ? "Delivery outcome uncertain; draft remains locked to prevent duplicate sends. " : "") + (error instanceof Error ? error.message : "Unknown send error")}, finished_at=now(), updated_at=now() where id=${taskId}::uuid and workspace_id=${auth.workspaceId}`;
+        await sql`insert into agent_events (workspace_id, workflow_id, task_id, agent_key, event_type, message, details) values (${auth.workspaceId}, ${workflowId}::uuid, ${taskId}::uuid, 'outbound_delivery', 'failed', ${uncertain ? "Delivery outcome uncertain; duplicate retry blocked." : "Approved email could not be sent."}, ${JSON.stringify({ draftId, error: error instanceof Error ? error.message : "Unknown send error", uncertain })}::jsonb)`;
       } catch {}
     }
     return NextResponse.json({ error: error instanceof Error ? error.message : "Email delivery failed." }, { status: 503 });
