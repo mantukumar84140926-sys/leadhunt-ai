@@ -1,6 +1,6 @@
 # LeadHut AI — 1 Master + 6 Customer + 12 Internal Agents
 
-Status: architecture and database foundation only. The one master orchestrator coordinates two strictly separated groups: six customer-facing agents and twelve internal business agents. A catalog entry does not mean integrations or autonomous execution are live.
+Status: owner-only internal execution runtime is implemented for all twelve business agents, with external side effects disabled and approval required before publishing, sending or changing money. The one master orchestrator coordinates two strictly separated groups: six customer-facing agents and twelve internal business agents.
 
 ## Agent structure
 
