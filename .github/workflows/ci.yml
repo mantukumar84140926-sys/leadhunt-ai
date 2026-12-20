@@ -1,14 +1,16 @@
-name: LeadHunt AI CI
+name: LeadHut AI CI
 
 on:
   push:
-    branches: ["main", "master"]
   pull_request:
-    branches: ["main", "master"]
+
+permissions:
+  contents: read
 
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -16,9 +18,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install dependencies
-        run: npm install
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
       - name: Run ESLint
         run: npm run lint
+      - name: Check TypeScript
+        run: npx tsc --noEmit
       - name: Build production app
         run: npm run build
