@@ -27,7 +27,7 @@ function extract(html: string, pattern: RegExp) {
 function absoluteSameHost(value: string, base: URL) {
   try {
     const url = new URL(value, base);
-    return url.protocol === "https:" && url.hostname === base.hostname ? url : null;
+    return url.protocol === "https:" && url.origin === base.origin ? url : null;
   } catch { return null; }
 }
 
