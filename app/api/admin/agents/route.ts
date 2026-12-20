@@ -99,7 +99,7 @@ export async function POST(request: Request) {
       runId = String(inserted[0].id);
       await sql`insert into internal_agent_events (workspace_id, run_id, agent_key, event_type, message)
         values (${auth.session.workspaceId}, ${runId}::uuid, ${requestedAgentKey}, 'started', 'Internal agent execution started.')`;
-      const report = await executeInternalAgent(body.agentKey);
+      const report = await executeInternalAgent(requestedAgentKey);
       await sql`update internal_agent_runs set status='completed', output=${JSON.stringify(report)}::jsonb, finished_at=now(), updated_at=now()
         where id=${runId}::uuid and workspace_id=${auth.session.workspaceId}`;
       await sql`insert into internal_agent_events (workspace_id, run_id, agent_key, event_type, message, details)
