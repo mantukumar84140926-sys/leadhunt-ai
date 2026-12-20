@@ -57,14 +57,14 @@ async function fetchWithTransientRetry(
   throw new Error("Tavily request failed after bounded retries.");
 }
 
-async function enrichPublicContacts(candidates: Array<{ company: string; website: string; sourceUrl: string; notes: string; searchScore: number }>, apiKey: string) {
+async function enrichPublicContacts(candidates: Array<{ company: string; website: string; sourceUrl: string; notes: string; searchScore: number }>, apiKey: string, onRetry?: (stage: string, company: string, attempt: number, reason: string) => Promise<void>) {
   const contactPages = await Promise.all(candidates.slice(0, 10).map(async candidate => {
     const host = normalizedWebsite(candidate.website), homepage = candidate.website;
     try {
-      const response = await fetch("https://api.tavily.com/search", {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(12000),
+      const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
+        method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ api_key: apiKey, query: "site:" + host + " (contact OR about OR sales OR support) public business email phone", search_depth: "basic", max_results: 4, include_answer: false, include_raw_content: false })
-      });
+      }, 12000, async (attempt, reason) => onRetry?.("contact_page_search", candidate.company, attempt, reason));
       if (!response.ok) return { host, urls: [homepage] };
       const data = await response.json() as { results?: Array<{ url?: unknown }> };
       const relevant = (data.results || []).flatMap(item => {
@@ -82,7 +82,7 @@ async function enrichPublicContacts(candidates: Array<{ company: string; website
       const response = await fetchWithTransientRetry("https://api.tavily.com/extract", {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
         body: JSON.stringify({ urls, extract_depth: "basic", format: "text", timeout: 25, include_images: false })
-      }, 30000);
+      }, 30000, async (attempt, reason) => onRetry?.("contact_extraction", "batch", attempt, reason));
       if (response.ok) {
         const data = await response.json() as { results?: Array<{ url?: unknown; raw_content?: unknown }> };
         for (const item of data.results || []) if (typeof item.url === "string" && typeof item.raw_content === "string") extracted.set(item.url, item.raw_content);
@@ -232,7 +232,12 @@ export async function POST(request: Request) {
         return [{ company: title, website: u.origin, sourceUrl: u.toString(), notes: typeof item.content === "string" ? item.content.slice(0, 450) : "", searchScore: typeof item.score === "number" ? item.score : 0 }];
       } catch { return []; }
     });
-    const enrichment = await enrichPublicContacts(candidates, apiKey);
+    const enrichment = await enrichPublicContacts(candidates, apiKey, async (stage, company, attempt, reason) => {
+      await event(sql, auth.workspaceId, workflowId, enrichTask, "lead_enrichment", "retry_scheduled",
+        "Temporary contact research issue; retrying " + stage + ".",
+        { stage, company, attempt, reason });
+      await sql`update agent_tasks set attempt_count=greatest(attempt_count, ${attempt}), updated_at=now() where id=${enrichTask}::uuid and workspace_id=${auth.workspaceId}`;
+    });
     const contactEvidence = enrichment.output;
     const enrichedCount = Array.from(contactEvidence.values()).filter(item => item.status === "enriched").length;
     const emailCount = Array.from(contactEvidence.values()).filter(item => Boolean(item.email)).length;
