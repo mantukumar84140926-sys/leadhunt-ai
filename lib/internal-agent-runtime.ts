@@ -99,7 +99,7 @@ async function platformCounts() {
     newWorkspacesLast30Days: Number(newWorkspaces[0]?.total || 0),
     storedProspectRecords: Number(prospects[0]?.total || 0),
     outreachDraftRecords: Number(drafts[0]?.total || 0),
-    currentMonthUsage: usage.map((row: { feature: string; used: number }) => ({ feature: row.feature, used: Number(row.used) })),
+    currentMonthUsage: usage.map((row) => ({ feature: String(row.feature), used: Number(row.used) })),
     privacy: "Aggregate counts only; no customer names, emails, lead records or message contents were read.",
   };
 }
@@ -232,7 +232,7 @@ async function runPaymentBilling() {
     agent: "Payment & Billing Agent",
     mode: "billing_integration_readiness_audit",
     providerReadiness: providers,
-    billingTablesDetected: tables.map((row: { table_name: string }) => row.table_name),
+    billingTablesDetected: tables.map((row) => String(row.table_name)),
     status: providers.some(item => item.configured) && tables.length ? "partial_readiness_detected" : "not_connected",
     limitations: ["No payment was created, captured, refunded or modified.", "No webhook was called or verified.", "A provider secret being present does not prove a working integration; end-to-end verification is still required."],
     nextActions: ["Choose one payment provider.", "Implement signed webhook verification and idempotent event storage.", "Add subscription and invoice records before reporting MRR or churn."],
@@ -272,7 +272,7 @@ async function runFinanceRevenue() {
   return {
     agent: "Finance & Revenue Agent",
     mode: "verified_financial_data_readiness",
-    billingDataSources: tables.map((row: { table_name: string }) => row.table_name),
+    billingDataSources: tables.map((row) => String(row.table_name)),
     revenueReporting: "unavailable",
     reason: tables.length ? "Potential billing tables exist, but their schemas and verified payment events have not been mapped into a trusted revenue ledger." : "No billing, payment, subscription, invoice or refund tables were found in the current public schema.",
     metricsReported: false,
@@ -290,7 +290,7 @@ async function runAnalyticsGrowth() {
     mode: "privacy_safe_platform_usage_report",
     generatedAt: new Date().toISOString(),
     platformMetrics: metrics,
-    internalAgentRunsLast30Days: activity.map((row: { status: string; total: number }) => ({ status: row.status, total: Number(row.total) })),
+    internalAgentRunsLast30Days: activity.map((row) => ({ status: String(row.status), total: Number(row.total) })),
     recommendedEventsToInstrument: ["signup_completed", "first_analysis_completed", "prospect_saved", "draft_created", "draft_approved", "subscription_started", "subscription_cancelled"],
     caveat: "Counts are aggregate database records, not unique active users or verified revenue. No analytics vendor was queried.",
   };
@@ -315,7 +315,7 @@ async function runSecurityQaCompliance() {
     mode: "read_only_security_configuration_and_headers_check",
     homepage: { status: page.status, headers: page.headers, missingRecommendedHeaders: missingHeaders },
     environmentReadiness: envChecks,
-    database: { publicTableCount: tables.length, internalAgentTablesPresent: ["internal_agent_definitions", "internal_agent_runs", "internal_agent_events"].every(name => tables.some((row: { table_name: string }) => row.table_name === name)) },
+    database: { publicTableCount: tables.length, internalAgentTablesPresent: ["internal_agent_definitions", "internal_agent_runs", "internal_agent_events"].every(name => tables.some((row) => String(row.table_name) === name)) },
     findings: [
       ...(page.status !== 200 ? ["Homepage did not return HTTP 200."] : []),
       ...(missingHeaders.length ? ["Recommended response headers missing: " + missingHeaders.join(", ") + "."] : []),
