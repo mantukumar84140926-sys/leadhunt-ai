@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   if (!code || !returnedState || !state || returnedState !== state) return fail(request, "google_auth_failed");
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI;
+  const redirectUri = process.env.GOOGLE_AUTH_REDIRECT_URI;
   if (!clientId || !clientSecret || !redirectUri || !process.env.DATABASE_URL) return fail(request, "google_not_configured");
 
   try {
