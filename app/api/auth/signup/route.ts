@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSql } from "@/lib/db";
 import { createSessionToken, hashPassword, hashSessionToken, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/account-auth";
@@ -16,6 +17,13 @@ export async function POST(request: Request) {
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
     if (password.length < 10 || password.length > 128) return NextResponse.json({ error: "Use a password between 10 and 128 characters." }, { status: 400 });
     const sql = getSql();
+    const ip = request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    const signupBucket = createHash("sha256").update("leadhut-signup").digest("hex");
+    const ipHash = createHash("sha256").update(ip).digest("hex");
+    const attempts = await sql`select count(*)::int as total from auth_login_attempts where email_hash=${signupBucket} and ip_hash=${ipHash} and attempted_at > now()-interval '1 hour'`;
+    if (Number(attempts[0]?.total || 0) >= 8) return NextResponse.json({ error: "Too many account creation attempts. Please try again later." }, { status: 429 });
+    await sql`insert into auth_login_attempts (email_hash,ip_hash) values (${signupBucket},${ipHash})`;
+    await sql`delete from auth_login_attempts where attempted_at < now()-interval '2 days'`;
     const existing = await sql`select id from workspace_users where lower(email)=${email} limit 1`;
     if (existing.length) return NextResponse.json({ error: "An account with this email already exists. Please sign in." }, { status: 409 });
     const passwordHash = await hashPassword(password);
