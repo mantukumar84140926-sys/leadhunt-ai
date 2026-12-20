@@ -104,8 +104,8 @@ export async function DELETE(request: Request) {
     const id = validId(body.id);
     if (!id) return NextResponse.json({ error: "A valid draft ID is required." }, { status: 400 });
     const sql = getSql();
-    const rows = await sql`delete from outreach_drafts where id = ${id}::uuid and workspace_id = ${auth.workspaceId} returning id`;
-    if (!rows.length) return NextResponse.json({ error: "Draft not found." }, { status: 404 });
+    const rows = await sql`delete from outreach_drafts where id = ${id}::uuid and workspace_id = ${auth.workspaceId} and status not in ('sent', 'sending') returning id`;
+    if (!rows.length) return NextResponse.json({ error: "Draft not found, already sent, or currently sending." }, { status: 409 });
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Could not delete outreach draft." }, { status: 503 });
