@@ -1,0 +1,346 @@
+import { getSql } from "@/lib/db";
+
+type AgentKey =
+  | "growth_marketing"
+  | "content_marketing"
+  | "social_media"
+  | "customer_acquisition"
+  | "sales_conversion"
+  | "payment_billing"
+  | "customer_support"
+  | "email_communications"
+  | "finance_revenue"
+  | "analytics_growth"
+  | "security_qa_compliance";
+
+type PageSnapshot = {
+  path: string;
+  url: string;
+  status: number;
+  title: string;
+  description: string;
+  h1: string;
+  headers: Record<string, string>;
+  error?: string;
+};
+
+const AGENT_KEYS: AgentKey[] = [
+  "growth_marketing", "content_marketing", "social_media",
+  "customer_acquisition", "sales_conversion", "payment_billing",
+  "customer_support", "email_communications", "finance_revenue",
+  "analytics_growth", "security_qa_compliance",
+];
+
+function textBetween(html: string, expression: RegExp) {
+  return (html.match(expression)?.[1] || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+}
+
+function getBaseUrl() {
+  const value = process.env.LEADHUT_CANONICAL_URL;
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    url.pathname = "/";
+    url.search = "";
+    url.hash = "";
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+async function inspectPage(path: string): Promise<PageSnapshot> {
+  const base = getBaseUrl();
+  if (!base) return { path, url: "", status: 0, title: "", description: "", h1: "", headers: {}, error: "LEADHUT_CANONICAL_URL is not configured with a valid HTTPS URL." };
+  const url = new URL(path, base);
+  try {
+    const response = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(8000),
+      headers: { "User-Agent": "LeadHutInternalOps/1.0 (+owner-authorized read-only check)" },
+    });
+    const headers: Record<string, string> = {};
+    for (const key of ["content-security-policy", "strict-transport-security", "x-content-type-options", "x-frame-options", "referrer-policy", "permissions-policy", "content-type"]) {
+      const value = response.headers.get(key);
+      if (value) headers[key] = value;
+    }
+    const contentType = response.headers.get("content-type") || "";
+    const html = contentType.includes("text/html") ? (await response.text()).slice(0, 700_000) : "";
+    return {
+      path, url: url.toString(), status: response.status,
+      title: textBetween(html, /<title[^>]*>([\s\S]*?)<\/title>/i),
+      description: textBetween(html, /<meta\s+[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i)
+        || textBetween(html, /<meta\s+[^>]*content=["']([^"']*)["'][^>]*name=["']description["'][^>]*>/i),
+      h1: textBetween(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i),
+      headers,
+      ...(html ? {} : { error: "The route did not return an HTML document." }),
+    };
+  } catch (error) {
+    return { path, url: url.toString(), status: 0, title: "", description: "", h1: "", headers: {}, error: error instanceof Error ? error.message.slice(0, 160) : "Request failed." };
+  }
+}
+
+async function inspectSitePaths(paths: string[]) {
+  return Promise.all(paths.map(inspectPage));
+}
+
+async function platformCounts() {
+  const sql = getSql();
+  const [workspaces, newWorkspaces, prospects, drafts, usage] = await Promise.all([
+    sql`select count(*)::int as total from workspaces`,
+    sql`select count(*)::int as total from workspaces where created_at >= now() - interval '30 days'`,
+    sql`select count(*)::int as total from prospects`,
+    sql`select count(*)::int as total from outreach_drafts`,
+    sql`select feature, coalesce(sum(used), 0)::int as used from free_plan_usage where month_start >= date_trunc('month', current_date)::date group by feature order by feature`,
+  ]);
+  return {
+    totalWorkspaces: Number(workspaces[0]?.total || 0),
+    newWorkspacesLast30Days: Number(newWorkspaces[0]?.total || 0),
+    storedProspectRecords: Number(prospects[0]?.total || 0),
+    outreachDraftRecords: Number(drafts[0]?.total || 0),
+    currentMonthUsage: usage.map((row: { feature: string; used: number }) => ({ feature: row.feature, used: Number(row.used) })),
+    privacy: "Aggregate counts only; no customer names, emails, lead records or message contents were read.",
+  };
+}
+
+function makeSocialCalendar() {
+  const topics = [
+    ["Problem / solution", "Stop spending hours building prospect lists. Start with one business link and let LeadHut organize the research workflow.", "LinkedIn"],
+    ["Product education", "A good lead list is more than company names. Completeness, evidence and fit matter before outreach.", "LinkedIn"],
+    ["Founder story", "LeadHut AI is being built around a simple idea: less repetitive prospecting, more time for real conversations.", "Instagram"],
+    ["Workflow explainer", "Discover → enrich → score → draft → review. Keep humans in control before any outbound message is sent.", "LinkedIn"],
+    ["Practical tip", "Before contacting a prospect, verify the company website, public contact evidence and relevance to your offer.", "Instagram"],
+    ["Feature spotlight", "One workspace to organize prospect research, lead quality and approval-ready outreach drafts.", "LinkedIn"],
+    ["Community question", "What takes more time in your sales process: finding the right companies, verifying contacts or writing the first message?", "Instagram"],
+  ];
+  return topics.map((item, index) => ({
+    day: index + 1,
+    theme: item[0],
+    channel: item[2],
+    draft: item[1],
+    callToAction: index === 6 ? "Tell us what slows your team down." : "Explore the LeadHut workflow.",
+    status: "draft_only",
+    approvalRequiredBeforePublishing: true,
+  }));
+}
+
+function makeEmailSequence() {
+  return [
+    { day: 0, subject: "Welcome to LeadHut AI", body: "Hi {{first_name}}, welcome to LeadHut AI. Add a business website to begin organizing your prospect research. Review the evidence and lead quality before preparing any outreach.", purpose: "Activation", status: "draft_only" },
+    { day: 2, subject: "A better way to review prospects", body: "Hi {{first_name}}, a useful prospect record should show why the company fits, what information is verified and what still needs research. Open your workspace to review lead completeness and next steps.", purpose: "Product education", status: "draft_only" },
+    { day: 5, subject: "Ready for your next outreach step?", body: "Hi {{first_name}}, when your prospect research is ready, prepare an outreach draft and review it before sending. LeadHut keeps outbound actions approval-gated.", purpose: "Conversion", status: "draft_only" },
+  ];
+}
+
+async function runGrowthMarketing() {
+  const metrics = await platformCounts();
+  return {
+    agent: "Growth Marketing Agent",
+    mode: "aggregate_product_metrics_and_experiment_planning",
+    metrics,
+    experiments: [
+      { hypothesis: "A clear one-link onboarding promise will improve visitor-to-signup conversion.", experiment: "A/B test the homepage hero against a concrete three-step workflow.", metric: "Signup conversion rate", priority: "P1" },
+      { hypothesis: "A guided first-run checklist will improve activation.", experiment: "Measure completion of first analysis, first saved prospect and first outreach draft.", metric: "First-session activation", priority: "P1" },
+      { hypothesis: "Proof-led educational content will bring higher-intent visitors.", experiment: "Publish a weekly prospect-quality teardown with no fabricated customer results.", metric: "Qualified organic signups", priority: "P2" },
+    ],
+    caveat: "No ad platform or analytics connector was queried; recommendations are based on aggregate database counts only.",
+  };
+}
+
+async function runContentMarketing() {
+  const base = getBaseUrl();
+  const pages = await inspectSitePaths(["/", "/pricing", "/signup", "/login"]);
+  const sitemap = base ? await inspectPage("/sitemap.xml") : null;
+  const brand = base?.hostname || "LeadHut AI";
+  return {
+    agent: "Content Marketing Agent",
+    mode: "site_review_and_editorial_brief_generation",
+    site: { hostname: brand, pages, sitemapStatus: sitemap?.status || 0 },
+    editorialBriefs: [
+      { title: "How to qualify B2B prospects before outreach", intent: "Informational", outline: ["Company fit signals", "Public contact evidence", "Lead completeness", "Human review before outreach"] },
+      { title: "Lead scoring vs. lead completeness: what is the difference?", intent: "Informational", outline: ["What each score measures", "How to interpret missing fields", "Practical qualification workflow"] },
+      { title: "A practical one-link prospect research workflow", intent: "Commercial investigation", outline: ["Start with a company website", "Research and verify", "Prioritize and draft", "Approve before sending"] },
+      { title: "Responsible B2B outreach: consent, relevance and opt-outs", intent: "Informational", outline: ["Relevant targeting", "Public business data", "Suppression lists", "Respecting opt-outs"] },
+      { title: "How sales teams can keep prospect research organized", intent: "Commercial investigation", outline: ["Centralized records", "Evidence and completeness", "Duplicate prevention", "Next-step visibility"] },
+    ],
+    nextStep: "Review and edit each brief before publishing; this agent does not change website content.",
+  };
+}
+
+async function runSocialMedia() {
+  return {
+    agent: "Social Media Agent",
+    mode: "weekly_content_calendar_generation",
+    calendar: makeSocialCalendar(),
+    safeguards: ["Drafts only; nothing was published.", "No social account was accessed.", "Human approval is required before publishing."],
+  };
+}
+
+async function runCustomerAcquisition() {
+  const pages = await inspectSitePaths(["/", "/pricing", "/signup"]);
+  return {
+    agent: "Customer Acquisition Agent",
+    mode: "public_funnel_review_and_channel_plan",
+    publicFunnel: pages.map(page => ({ path: page.path, status: page.status, title: page.title, description: page.description, error: page.error || null })),
+    idealCustomerProfiles: [
+      { segment: "Small B2B agencies", pain: "Manual company research and inconsistent prospect records", message: "Spend less time collecting basics and more time qualifying fit." },
+      { segment: "Founder-led SaaS teams", pain: "No dedicated sales operations capacity", message: "A structured prospect workflow without adding repetitive admin." },
+      { segment: "Lean outbound teams", pain: "Fragmented research, scoring and draft preparation", message: "Keep prospect research and reviewed outreach in one workflow." },
+    ],
+    acquisitionPlan: [
+      { channel: "SEO", action: "Publish the five educational briefs from the Content Marketing Agent and link them to relevant product pages." },
+      { channel: "Founder-led LinkedIn", action: "Share practical prospect qualification examples and product build notes." },
+      { channel: "Partner referrals", action: "Approach sales consultants and small CRM implementation agencies with a reviewable product walkthrough." },
+    ],
+    safeguards: "No third-party people were scraped, no emails were sent and no customer lead data was accessed.",
+  };
+}
+
+async function runSalesConversion() {
+  const pages = await inspectSitePaths(["/", "/pricing", "/signup", "/login"]);
+  const issues = pages.flatMap(page => {
+    const items: string[] = [];
+    if (page.status !== 200) items.push(page.path + " returned HTTP " + page.status + ".");
+    if (!page.title) items.push(page.path + " has no detectable page title.");
+    if (!page.description) items.push(page.path + " has no detectable meta description.");
+    return items;
+  });
+  return {
+    agent: "Sales Conversion Agent",
+    mode: "public_conversion_path_diagnostics",
+    routeChecks: pages.map(page => ({ path: page.path, status: page.status, title: page.title, h1: page.h1, error: page.error || null })),
+    findings: issues,
+    recommendations: [
+      "Keep the primary CTA consistent from homepage to signup.",
+      "Explain the free tier, monthly limits and paid upgrade trigger before signup.",
+      "Show a short, truthful example of the output users receive after entering a business URL.",
+      "Track signup, first analysis, first saved prospect and first approved draft as separate funnel events.",
+    ],
+    noChangesMade: true,
+  };
+}
+
+async function runPaymentBilling() {
+  const sql = getSql();
+  const tables = await sql`select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' and (table_name ilike '%billing%' or table_name ilike '%payment%' or table_name ilike '%subscription%' or table_name ilike '%invoice%') order by table_name`;
+  const providers = [
+    { provider: "Stripe", configured: Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET) },
+    { provider: "Razorpay", configured: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) },
+  ];
+  return {
+    agent: "Payment & Billing Agent",
+    mode: "billing_integration_readiness_audit",
+    providerReadiness: providers,
+    billingTablesDetected: tables.map((row: { table_name: string }) => row.table_name),
+    status: providers.some(item => item.configured) && tables.length ? "partial_readiness_detected" : "not_connected",
+    limitations: ["No payment was created, captured, refunded or modified.", "No webhook was called or verified.", "A provider secret being present does not prove a working integration; end-to-end verification is still required."],
+    nextActions: ["Choose one payment provider.", "Implement signed webhook verification and idempotent event storage.", "Add subscription and invoice records before reporting MRR or churn."],
+  };
+}
+
+async function runCustomerSupport() {
+  const pages = await inspectSitePaths(["/", "/pricing"]);
+  const supportEmail = process.env.SUPPORT_EMAIL || "";
+  return {
+    agent: "Customer Support Agent",
+    mode: "support_readiness_and_faq_draft",
+    supportContactConfigured: Boolean(supportEmail),
+    publicPages: pages.map(page => ({ path: page.path, status: page.status, title: page.title })),
+    faqDrafts: [
+      { question: "What does LeadHut AI do?", answer: "LeadHut AI helps organize business prospect research, lead quality review and outreach preparation." },
+      { question: "Do messages send automatically?", answer: "Outbound actions are designed to require review and approval before sending." },
+      { question: "Can I use LeadHut for free?", answer: "A free tier is planned; current plan limits and availability should be confirmed on the pricing page." },
+      { question: "How do I get help?", answer: supportEmail ? "Contact the support team at " + supportEmail + "." : "A verified support contact is not configured yet." },
+    ],
+    operationalGap: "There is no dedicated support-ticket table or connected helpdesk in the current database schema.",
+  };
+}
+
+async function runEmailCommunications() {
+  return {
+    agent: "Email & Communications Agent",
+    mode: "lifecycle_email_draft_generation",
+    sequences: makeEmailSequence(),
+    safeguards: ["No email was sent.", "No mailbox was accessed.", "Personalization placeholders must be populated and content approved before use."],
+  };
+}
+
+async function runFinanceRevenue() {
+  const sql = getSql();
+  const tables = await sql`select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' and (table_name ilike '%billing%' or table_name ilike '%payment%' or table_name ilike '%subscription%' or table_name ilike '%invoice%' or table_name ilike '%refund%') order by table_name`;
+  return {
+    agent: "Finance & Revenue Agent",
+    mode: "verified_financial_data_readiness",
+    billingDataSources: tables.map((row: { table_name: string }) => row.table_name),
+    revenueReporting: "unavailable",
+    reason: tables.length ? "Potential billing tables exist, but their schemas and verified payment events have not been mapped into a trusted revenue ledger." : "No billing, payment, subscription, invoice or refund tables were found in the current public schema.",
+    metricsReported: false,
+    safeguards: "No revenue, MRR, ARR, refunds or profit figures were estimated or fabricated.",
+    nextActions: ["Connect a payment provider.", "Persist verified webhook events.", "Reconcile invoices, refunds and fees before enabling financial reporting."],
+  };
+}
+
+async function runAnalyticsGrowth() {
+  const metrics = await platformCounts();
+  const sql = getSql();
+  const activity = await sql`select status, count(*)::int as total from internal_agent_runs where created_at >= now() - interval '30 days' group by status order by status`;
+  return {
+    agent: "Analytics & Growth Agent",
+    mode: "privacy_safe_platform_usage_report",
+    generatedAt: new Date().toISOString(),
+    platformMetrics: metrics,
+    internalAgentRunsLast30Days: activity.map((row: { status: string; total: number }) => ({ status: row.status, total: Number(row.total) })),
+    recommendedEventsToInstrument: ["signup_completed", "first_analysis_completed", "prospect_saved", "draft_created", "draft_approved", "subscription_started", "subscription_cancelled"],
+    caveat: "Counts are aggregate database records, not unique active users or verified revenue. No analytics vendor was queried.",
+  };
+}
+
+async function runSecurityQaCompliance() {
+  const page = await inspectPage("/");
+  const requiredHeaders = ["strict-transport-security", "x-content-type-options", "referrer-policy", "content-security-policy"];
+  const missingHeaders = requiredHeaders.filter(key => !page.headers[key]);
+  const sql = getSql();
+  const tables = await sql`select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by table_name`;
+  const envChecks = [
+    { name: "LEADHUT_ADMIN_EMAIL", configured: Boolean(process.env.LEADHUT_ADMIN_EMAIL) },
+    { name: "LEADHUT_CANONICAL_URL", configured: Boolean(process.env.LEADHUT_CANONICAL_URL) },
+    { name: "DATABASE_URL", configured: Boolean(process.env.DATABASE_URL) },
+    { name: "GOOGLE_CLIENT_ID", configured: Boolean(process.env.GOOGLE_CLIENT_ID) },
+    { name: "GOOGLE_CLIENT_SECRET", configured: Boolean(process.env.GOOGLE_CLIENT_SECRET) },
+    { name: "GOOGLE_TOKEN_ENCRYPTION_KEY", configured: Boolean(process.env.GOOGLE_TOKEN_ENCRYPTION_KEY) },
+  ];
+  return {
+    agent: "Security, QA & Compliance Agent",
+    mode: "read_only_security_configuration_and_headers_check",
+    homepage: { status: page.status, headers: page.headers, missingRecommendedHeaders: missingHeaders },
+    environmentReadiness: envChecks,
+    database: { publicTableCount: tables.length, internalAgentTablesPresent: ["internal_agent_definitions", "internal_agent_runs", "internal_agent_events"].every(name => tables.some((row: { table_name: string }) => row.table_name === name)) },
+    findings: [
+      ...(page.status !== 200 ? ["Homepage did not return HTTP 200."] : []),
+      ...(missingHeaders.length ? ["Recommended response headers missing: " + missingHeaders.join(", ") + "."] : []),
+      ...(!envChecks.find(item => item.name === "GOOGLE_TOKEN_ENCRYPTION_KEY")?.configured ? ["Gmail token encryption key is not configured."] : []),
+    ],
+    safeguards: ["Environment variable values and secrets were never returned.", "No user records were read.", "This is a lightweight configuration check, not a penetration test or legal compliance certification."],
+  };
+}
+
+export function isRunnableInternalAgent(agentKey: string): agentKey is AgentKey {
+  return AGENT_KEYS.includes(agentKey as AgentKey);
+}
+
+export async function executeInternalAgent(agentKey: AgentKey) {
+  switch (agentKey) {
+    case "growth_marketing": return runGrowthMarketing();
+    case "content_marketing": return runContentMarketing();
+    case "social_media": return runSocialMedia();
+    case "customer_acquisition": return runCustomerAcquisition();
+    case "sales_conversion": return runSalesConversion();
+    case "payment_billing": return runPaymentBilling();
+    case "customer_support": return runCustomerSupport();
+    case "email_communications": return runEmailCommunications();
+    case "finance_revenue": return runFinanceRevenue();
+    case "analytics_growth": return runAnalyticsGrowth();
+    case "security_qa_compliance": return runSecurityQaCompliance();
+  }
+}
