@@ -31,45 +31,16 @@ type Prospect = {
   scoreBand: string;
 };
 
-const STORAGE_KEY = "buyer-hunter-prospects-v1";
-
 function normalizedCompany(value: string) { return value.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim(); }
 function websiteHost(value: string) { try { return value.trim() ? new URL(value).hostname.toLowerCase().replace(/^www\./, "") : ""; } catch { return ""; } }
 function recordCompleteness(item: Prospect) { return Number.isFinite(item.completenessScore) ? item.completenessScore : (item.website ? 25 : 0) + (item.email ? 25 : 0) + (item.contact ? 20 : 0) + (item.notes ? 30 : 0); }
 function qualificationScore(item: Pick<Prospect, "contact" | "website" | "email" | "notes" | "sourceUrl" | "verification"> & { leadScore?: number }) { return typeof item.leadScore === "number" && Number.isFinite(item.leadScore) ? item.leadScore : (item.website ? 20 : 0) + (item.email ? 15 : 0) + (item.contact ? 10 : 0) + (item.notes ? 10 : 0) + (item.sourceUrl ? 25 : 0) + (item.verification === "Verified" ? 20 : 0); }
 function qualificationPriority(item: Prospect) { const score = qualificationScore({ ...item, sourceUrl: item.sourceUrl || "", verification: item.verification || "Unverified" }); return score >= 75 ? "High" : score >= 45 ? "Medium" : "Low"; }
-function normalizeProspect(value: unknown): Prospect | null {
-  if (!value || typeof value !== "object") return null;
-  const item = value as Record<string, unknown>;
-  if (typeof item.company !== "string" || !item.company.trim()) return null;
-  const allowedStatuses: Prospect["status"][] = ["New", "Qualified", "Contacted", "In conversation"];
-  return {
-    id: typeof item.id === "string" && item.id ? item.id : crypto.randomUUID(),
-    company: item.company.slice(0, 100),
-    contact: typeof item.contact === "string" ? item.contact.slice(0, 100) : "",
-    website: typeof item.website === "string" ? item.website.slice(0, 300) : "",
-    email: typeof item.email === "string" ? item.email.slice(0, 254) : "",
-    phone: typeof item.phone === "string" ? item.phone.slice(0, 40) : "",
-    emailSourceUrl: typeof item.emailSourceUrl === "string" ? item.emailSourceUrl.slice(0, 500) : "",
-    contactSourceUrl: typeof item.contactSourceUrl === "string" ? item.contactSourceUrl.slice(0, 500) : "",
-    enrichmentStatus: typeof item.enrichmentStatus === "string" ? item.enrichmentStatus : "pending",
-    enrichedAt: typeof item.enrichedAt === "string" ? item.enrichedAt : null,
-    notes: typeof item.notes === "string" ? item.notes.slice(0, 500) : "",
-    sourceUrl: typeof item.sourceUrl === "string" ? item.sourceUrl.slice(0, 500) : "",
-    verification: item.verification === "Verified" ? "Verified" : "Unverified",
-    status: allowedStatuses.includes(item.status as Prospect["status"]) ? item.status as Prospect["status"] : "New",
-    createdAt: typeof item.createdAt === "string" ? item.createdAt : new Date().toISOString(),
-    leadScore: typeof item.leadScore === "number" ? item.leadScore : (typeof item.website === "string" && item.website ? 20 : 0) + (typeof item.email === "string" && item.email ? 15 : 0) + (typeof item.contact === "string" && item.contact ? 10 : 0) + (typeof item.notes === "string" && item.notes ? 10 : 0) + (typeof item.sourceUrl === "string" && item.sourceUrl ? 25 : 0) + (item.verification === "Verified" ? 20 : 0),
-    completenessScore: typeof item.completenessScore === "number" ? item.completenessScore : (typeof item.website === "string" && item.website ? 25 : 0) + (typeof item.email === "string" && item.email ? 25 : 0) + (typeof item.contact === "string" && item.contact ? 20 : 0) + (typeof item.notes === "string" && item.notes ? 30 : 0),
-    scoreBand: typeof item.scoreBand === "string" ? item.scoreBand : "cold",
-  };
-}
-
 export default function DashboardClient() {
   const [drafts] = useState<{ id: number; company: string; type: string; text: string; initials: string; color: string }[]>([]);
   const [prospects, setProspects] = useState<Prospect[]>([]);
-  const [storageReady, setStorageReady] = useState(false);
   const [cloudToken, setCloudToken] = useState("");
+  const [userEmail, setUserEmail] = useState("");
   const [cloudStatus, setCloudStatus] = useState("Connecting secure cloud workspace...");
   const [notice, setNotice] = useState("Paste your business website link to start. LeadHut AI will handle the research workflow.");
   const [url, setUrl] = useState("");
@@ -92,76 +63,29 @@ export default function DashboardClient() {
   useEffect(() => {
     let active = true;
     async function initializeWorkspace() {
-      let localProspects: Prospect[] = [];
       try {
-        const savedAnalysis = window.localStorage.getItem("buyer-hunter-website-analysis-v1");
-        if (savedAnalysis) {
-          const parsedAnalysis: unknown = JSON.parse(savedAnalysis);
-          if (parsedAnalysis && typeof parsedAnalysis === "object" && "url" in parsedAnalysis) {
-            setAnalysis(parsedAnalysis as WebsiteAnalysis);
-            setUrl((parsedAnalysis as WebsiteAnalysis).url);
-            setSubmitted(true);
-          }
-        }
-        const saved = window.localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed: unknown = JSON.parse(saved);
-          if (Array.isArray(parsed)) localProspects = parsed.map(normalizeProspect).filter((item): item is Prospect => item !== null).slice(0, 500);
-        }
-      } catch {
-        setNotice("Saved prospect data could not be read. You can still add prospects in this session.");
-      }
-      try {
-        let token = window.localStorage.getItem("leadhunt-workspace-token-v1") || "";
-        if (!token) {
-          const created = await fetch("/api/workspace", { method: "POST" });
-          const createdData = await created.json();
-          if (!created.ok || typeof createdData.token !== "string") throw new Error("Cloud workspace setup is not available yet.");
-          token = createdData.token;
-          window.localStorage.setItem("leadhunt-workspace-token-v1", token);
-        }
-        const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
-        const loaded = await fetch("/api/prospects", { headers });
+        const sessionResponse = await fetch("/api/workspace/session", { cache: "no-store" });
+        const session = await sessionResponse.json();
+        if (!sessionResponse.ok || !session.authenticated) { window.location.assign("/login"); return; }
+        const headers = { Authorization: "Bearer cookie-session", "Content-Type": "application/json" };
+        const loaded = await fetch("/api/prospects", { headers, cache: "no-store" });
         const loadedData = await loaded.json();
-        if (!loaded.ok || !Array.isArray(loadedData.prospects)) throw new Error(loadedData.error || "Could not load cloud prospects.");
-        let remote = loadedData.prospects as Prospect[];
-        if (remote.length === 0 && localProspects.length > 0) {
-          for (const item of localProspects) {
-            const savedRemote = await fetch("/api/prospects", { method: "POST", headers, body: JSON.stringify(item) });
-            const savedData = await savedRemote.json();
-            if (!savedRemote.ok) throw new Error(savedData.error || "Could not migrate a saved prospect.");
-          }
-          const refreshed = await fetch("/api/prospects", { headers });
-          const refreshedData = await refreshed.json();
-          if (!refreshed.ok || !Array.isArray(refreshedData.prospects)) throw new Error("Could not confirm migrated prospects.");
-          remote = refreshedData.prospects as Prospect[];
-        }
+        if (!loaded.ok || !Array.isArray(loadedData.prospects)) throw new Error(loadedData.error || "Could not load your workspace.");
         if (!active) return;
-        setCloudToken(token);
-        setProspects(remote);
-        setCloudStatus("Cloud workspace connected · prospects sync across sessions");
-        setNotice("Your LeadHunt cloud workspace is connected.");
+        setCloudToken("cookie-session");
+        setUserEmail(typeof session.email === "string" ? session.email : "");
+        setProspects(loadedData.prospects as Prospect[]);
+        setCloudStatus("Private workspace connected");
+        setNotice("Your private LeadHut workspace is ready. Paste one business link to begin.");
       } catch (error) {
         if (!active) return;
-        setCloudStatus("Local browser mode · cloud connection needs deployment");
-        setNotice(error instanceof Error ? error.message : "Cloud workspace is not available yet. Your browser data remains available.");
-        setProspects(localProspects);
-      } finally {
-        if (active) setStorageReady(true);
+        setCloudStatus("Workspace connection unavailable");
+        setNotice(error instanceof Error ? error.message : "Could not connect to your private workspace.");
       }
     }
     void initializeWorkspace();
     return () => { active = false; };
   }, []);
-
-  useEffect(() => {
-    if (!storageReady) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prospects));
-    } catch {
-      setNotice("Browser storage is unavailable. Your current session still works, but changes may not persist.");
-    }
-  }, [prospects, storageReady]);
 
   async function analyze(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -183,11 +107,6 @@ export default function DashboardClient() {
       setAnalysis(result);
       setSubmitted(true);
       setNotice("Website analyzed. LeadHut AI is automatically researching potential customers now.");
-      try {
-        window.localStorage.setItem("buyer-hunter-website-analysis-v1", JSON.stringify(result));
-      } catch {
-        setNotice("Analysis complete, but browser storage is unavailable. Keep this page open to view the result.");
-      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Website analysis failed. Please try again.";
       setAnalysisError(message);
@@ -330,6 +249,8 @@ export default function DashboardClient() {
     setNotice("Prospect removed from your workspace.");
   }
 
+  async function signOut() { await fetch('/api/auth/logout', { method: 'POST' }); window.location.assign('/login'); }
+
   const visibleProspects = prospects
     .filter((item) => priorityFilter === "All" || qualificationPriority(item) === priorityFilter)
     .filter((item) => statusFilter === "All" || item.status === statusFilter)
@@ -359,7 +280,7 @@ export default function DashboardClient() {
       </aside>
 
       <section className="dashboard-main">
-        <header className="dash-topbar"><div><span className="crumb">Workspace</span><span className="crumb-sep">/</span><b>Overview</b></div><div className="top-actions"><span className="status-chip"><i /> {cloudStatus}</span><button type="button" className="help-button" onClick={() => setNotice("Prospect records are stored in your private cloud workspace when connected.")}>? Help</button></div></header>
+        <header className="dash-topbar"><div><span className="crumb">Workspace</span><span className="crumb-sep">/</span><b>Overview</b></div><div className="top-actions"><span className="status-chip"><i /> {cloudStatus}</span><span className="account-email">{userEmail}</span><button type="button" className="help-button" onClick={signOut}>Sign out</button><button type="button" className="help-button" onClick={() => setNotice("Prospect records are stored in your private account workspace.")}>? Help</button></div></header>
         <div className="dash-content">
           <div className="welcome-row"><div><div className="eyebrow">YOUR NEXT CUSTOMER STARTS WITH RESEARCH</div><h1>Good to have you here.</h1><p>Paste one business link. Your AI agents research potential customers and prepare outreach for your review.</p></div><span className="welcome-mark">✳</span></div>
           <div className="notice-bar"><span>ⓘ</span>{notice}</div>
@@ -412,7 +333,7 @@ export default function DashboardClient() {
             <div className="prospect-export-row"><span>Export your locally saved prospect list for your own records.</span><button type="button" className="btn btn-small btn-outline" onClick={exportProspects} disabled={prospects.length === 0}>Export CSV ↓</button></div>\n            <div className="prospect-records">
               {prospects.length === 0 ? <div className="empty-queue"><b>Your research results will appear here.</b><p>Paste your business website above and let the Lead Finder, Enrichment and Scoring agents run. You can add a prospect manually if you already have one.</p></div> : visibleProspects.length === 0 ? <div className="empty-queue"><b>No matching prospects.</b><p>Try a different search or filter.</p></div> : visibleProspects.map((item) => <article className="prospect-record" key={item.id}><div className="prospect-record-main"><b>{item.company}</b><small>{item.contact || "No contact name"}{item.email ? " · " + item.email : ""}{item.phone ? " · " + item.phone : ""}</small>{item.website && <a href={item.website} target="_blank" rel="noreferrer">{item.website}</a>}{item.notes && <p>{item.notes}</p>}{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Research source ↗</a>}{item.emailSourceUrl && <a href={item.emailSourceUrl} target="_blank" rel="noreferrer">Email evidence ↗</a>}{item.contactSourceUrl && <a href={item.contactSourceUrl} target="_blank" rel="noreferrer">Phone evidence ↗</a>}{item.enrichmentStatus && <small>Contact research: {item.enrichmentStatus.replaceAll("_", " ")}</small>}{(() => { const priority = qualificationPriority(item); return <span className={"lead-priority priority-" + priority.toLowerCase()}>{priority} priority</span>; })()}<div className="lead-qualification"><span>Qualification score</span><b>{qualificationScore({ ...item, sourceUrl: item.sourceUrl || "", verification: item.verification || "Unverified" })}/100 · {item.verification || "Unverified"}</b><i><span style={{ width: qualificationScore({ ...item, sourceUrl: item.sourceUrl || "", verification: item.verification || "Unverified" }) + "%" }} /></i></div><div className="lead-completeness"><span>Record completeness</span><b>{recordCompleteness(item)}%</b><i><span style={{ width: recordCompleteness(item) + "%" }} /></i></div></div><div className="prospect-record-actions"><select aria-label={"Status for " + item.company} value={item.status} onChange={(e) => updateStatus(item.id, e.target.value as Prospect["status"])}><option>New</option><option>Qualified</option><option>Contacted</option><option>In conversation</option></select><button type="button" className="btn btn-small btn-outline" onClick={() => editProspect(item)}>Edit</button><button type="button" className="btn btn-small btn-outline" onClick={() => deleteProspect(item.id)}>Remove</button></div></article>)}
             </div>
-            <div className="approval-safety">Privacy note: prospect records and outreach drafts sync to your token-protected cloud workspace when connected, with browser copies retained. This is a lightweight token-based workspace, not full account authentication. Add only business contact details you are allowed to use.</div>
+            <div className="approval-safety">Privacy note: your prospect records and outreach drafts are stored in your account's private workspace. Add only business contact details you are allowed to use.</div>
           </section>
 
           <OutreachDraftBuilder prospects={prospects} analysis={analysis} cloudToken={cloudToken} />
