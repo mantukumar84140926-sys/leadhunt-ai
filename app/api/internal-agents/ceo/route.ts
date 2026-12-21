@@ -14,7 +14,9 @@ export async function GET() {
     const session = await getServerSession(authOptions);
     const email = session?.user?.email?.trim().toLowerCase() || "";
     const ownerEmail = process.env.LEADHUT_ADMIN_EMAIL?.trim().toLowerCase() || "";
-    const workspaceId = (session?.user as (typeof session.user & { workspaceId?: string }) | undefined)?.workspaceId || "";
+    const workspaceId = session?.user && "workspaceId" in session.user && typeof session.user.workspaceId === "string"
+      ? session.user.workspaceId
+      : "";
 
     if (!email || !workspaceId) {
       return NextResponse.json({ error: "Authentication required." }, { status: 401, headers: noStore });
