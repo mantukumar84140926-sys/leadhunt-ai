@@ -87,24 +87,52 @@ export async function syncWorkspaceGmailReplies(
     taskId = String(taskRows[0].id);
     await sql`insert into agent_events (workspace_id, workflow_id, task_id, agent_key, event_type, message, details) values (${workspaceId}, ${workflowId}::uuid, ${taskId}::uuid, 'reply_followup', 'started', 'Checking replies in Gmail threads previously sent by LeadHut.', '{}'::jsonb)`;
 
-    const sentEvents = await sql`select details->>'threadId' as thread_id, max(created_at) as last_sent_at
-      from agent_events
-      where workspace_id = ${workspaceId} and agent_key = 'outbound_delivery'
-        and event_type = 'completed' and created_at > now() - interval '90 days'
-        and coalesce(details->>'threadId','') <> ''
-      group by details->>'threadId'
-      order by last_sent_at desc limit ${maxThreads}`;
+    const sentEvents = await sql`with sent_threads as (
+        select details->>'threadId' as thread_id, max(created_at) as last_sent_at
+        from agent_events
+        where workspace_id = ${workspaceId} and agent_key = 'outbound_delivery'
+          and event_type = 'completed' and created_at > now() - interval '90 days'
+          and coalesce(details->>'threadId','') <> ''
+        group by details->>'threadId'
+      ), checked_threads as (
+        select details->>'threadId' as thread_id, max(created_at) as last_checked_at
+        from agent_events
+        where workspace_id = ${workspaceId} and agent_key = 'reply_followup'
+          and event_type = 'thread_checked'
+        group by details->>'threadId'
+      )
+      select sent_threads.thread_id
+      from sent_threads left join checked_threads using (thread_id)
+      order by coalesce(checked_threads.last_checked_at, 'epoch'::timestamptz) asc,
+        sent_threads.last_sent_at desc
+      limit ${maxThreads}`;
     const threadIds = sentEvents.map(row => String((row as { thread_id: string }).thread_id)).filter(Boolean);
     const prospects = await sql`select id, email, company from prospects where workspace_id = ${workspaceId} and coalesce(email,'') <> ''`;
     const prospectByEmail = new Map(prospects.map(row => [String((row as { email: string }).email).toLowerCase(), row as { id: string; email: string; company: string }]));
     let found = 0, saved = 0, suppressed = 0;
     for (const threadId of threadIds) {
-      const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/threads/" + encodeURIComponent(threadId) + "?format=full", {
-        headers: { Authorization: "Bearer " + active.access_token }, signal: AbortSignal.timeout(15000),
-      });
-      if (!response.ok) continue;
-      const thread = await response.json() as { messages?: Array<{ id?: string; internalDate?: string; snippet?: string; payload?: GmailPayloadPart }> };
-      for (const message of thread.messages || []) {
+      let thread: { messages?: Array<{ id?: string; internalDate?: string; snippet?: string; payload?: GmailPayloadPart }> } | null = null;
+      try {
+        const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/threads/" + encodeURIComponent(threadId) + "?format=full", {
+          headers: { Authorization: "Bearer " + active.access_token }, signal: AbortSignal.timeout(requestTimeoutMs),
+        });
+        if (response.ok) {
+          thread = await response.json() as { messages?: Array<{ id?: string; internalDate?: string; snippet?: string; payload?: GmailPayloadPart }> };
+        } else {
+          await sql`insert into agent_events (workspace_id, workflow_id, task_id, agent_key, event_type, message, details)
+            values (${workspaceId}, ${workflowId}::uuid, ${taskId}::uuid, 'reply_followup', 'thread_checked',
+              'Gmail thread check returned a non-success response; it will be retried in a later rotation.',
+              ${JSON.stringify({ threadId, httpStatus: response.status })}::jsonb)`;
+          continue;
+        }
+      } catch (error) {
+        await sql`insert into agent_events (workspace_id, workflow_id, task_id, agent_key, event_type, message, details)
+          values (${workspaceId}, ${workflowId}::uuid, ${taskId}::uuid, 'reply_followup', 'thread_checked',
+            'Gmail thread check failed and will be retried in a later rotation.',
+            ${JSON.stringify({ threadId, error: error instanceof Error ? error.message.slice(0,160) : "Request failed" })}::jsonb)`;
+        continue;
+      }
+      for (const message of thread?.messages || []) {
         const payload = message.payload || {};
         const headers = Array.isArray(payload.headers) ? payload.headers : [];
         const from = header(headers, "From");
@@ -131,6 +159,10 @@ export async function syncWorkspaceGmailReplies(
           await sql`insert into agent_events (workspace_id, workflow_id, task_id, agent_key, event_type, message, details) values (${workspaceId}, ${workflowId}::uuid, ${taskId}::uuid, 'reply_followup', ${kind === "opt_out" ? "opt_out_detected" : "reply_received"}, ${kind === "opt_out" ? "Opt-out or negative reply detected; future email sends are suppressed." : "New prospect reply saved for human review."}, ${JSON.stringify({ senderEmail, prospectId: prospect.id, classification: kind, gmailMessageId: message.id })}::jsonb)`;
         }
       }
+      await sql`insert into agent_events (workspace_id, workflow_id, task_id, agent_key, event_type, message, details)
+        values (${workspaceId}, ${workflowId}::uuid, ${taskId}::uuid, 'reply_followup', 'thread_checked',
+          'Gmail thread checked; the scheduler rotates through older sent threads as well.',
+          ${JSON.stringify({ threadId, messagesSeen: thread?.messages?.length || 0 })}::jsonb)`;
     }
     const result = { skipped: false, threadsChecked: threadIds.length, repliesFound: found, repliesSaved: saved, optOutsSuppressed: suppressed };
     await sql`update agent_tasks set status='completed', output=${JSON.stringify(result)}::jsonb, finished_at=now(), updated_at=now() where id=${taskId}::uuid and workspace_id=${workspaceId}`;
