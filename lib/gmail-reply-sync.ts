@@ -53,7 +53,12 @@ function replyDraft(kind: string) {
   return "Thanks for your reply. We’ll review your message and get back to you if a response is appropriate.";
 }
 
-export async function syncWorkspaceGmailReplies(workspaceId: string) {
+export async function syncWorkspaceGmailReplies(
+  workspaceId: string,
+  options: { maxThreads?: number; requestTimeoutMs?: number } = {},
+) {
+  const maxThreads = Math.max(1, Math.min(100, Math.floor(options.maxThreads ?? 100)));
+  const requestTimeoutMs = Math.max(4000, Math.min(15000, Math.floor(options.requestTimeoutMs ?? 15000)));
   const sql = getSql();
   const workflowId = randomUUID();
   let taskId = "";
@@ -88,7 +93,7 @@ export async function syncWorkspaceGmailReplies(workspaceId: string) {
         and event_type = 'completed' and created_at > now() - interval '90 days'
         and coalesce(details->>'threadId','') <> ''
       group by details->>'threadId'
-      order by last_sent_at desc limit 100`;
+      order by last_sent_at desc limit ${maxThreads}`;
     const threadIds = sentEvents.map(row => String((row as { thread_id: string }).thread_id)).filter(Boolean);
     const prospects = await sql`select id, email, company from prospects where workspace_id = ${workspaceId} and coalesce(email,'') <> ''`;
     const prospectByEmail = new Map(prospects.map(row => [String((row as { email: string }).email).toLowerCase(), row as { id: string; email: string; company: string }]));
