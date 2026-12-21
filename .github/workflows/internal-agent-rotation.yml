@@ -15,7 +15,7 @@ concurrency:
 jobs:
   run-next-agent:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 4
     steps:
       - name: Trigger one due internal agent
         env:
@@ -31,3 +31,9 @@ jobs:
             --header "Authorization: Bearer $LEADHUT_CRON_SECRET" \
             --header "Content-Type: application/json" \
             https://leadhunt-ai-nu.vercel.app/api/cron/internal-agents
+
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer $LEADHUT_CRON_SECRET" \
+            --header "Content-Type: application/json" \
+            https://leadhunt-ai-nu.vercel.app/api/cron/gmail-replies
