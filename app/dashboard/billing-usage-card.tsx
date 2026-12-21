@@ -32,16 +32,19 @@ export default function BillingUsageCard() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/billing/status", { cache: "no-store" })
-      .then(async (response) => {
+    const load = async () => {
+      try {
+        const response = await fetch("/api/billing/status", { cache: "no-store" });
         const data = await response.json() as BillingStatus & { error?: string };
         if (!response.ok) throw new Error(data.error || "Billing usage is unavailable.");
-        if (active) setStatus(data);
-      })
-      .catch((reason: unknown) => {
+        if (active) { setStatus(data); setError(""); }
+      } catch (reason) {
         if (active) setError(reason instanceof Error ? reason.message : "Billing usage is unavailable.");
-      });
-    return () => { active = false; };
+      }
+    };
+    void load();
+    const interval = window.setInterval(() => { void load(); }, 30_000);
+    return () => { active = false; window.clearInterval(interval); };
   }, []);
 
   if (error) return <section className="panel billing-usage-card"><h2>Plan & usage</h2><p>{error}</p></section>;
