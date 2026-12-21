@@ -338,7 +338,7 @@ async function runMasterSeo() {
   ]);
   const robotsText = robotsResponse?.ok ? (await robotsResponse.text()).slice(0, 50000) : "";
   const sitemapText = sitemapResponse?.ok ? (await sitemapResponse.text()).slice(0, 500000) : "";
-  const urls = Array.from(sitemapText.matchAll(/<loc>\\s*([^<]+?)\\s*<\\/loc>/gi))
+  const urls = Array.from(sitemapText.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/gi))
     .map(match => {
       try {
         const url = new URL(match[1].trim(), base);
@@ -357,7 +357,7 @@ async function runMasterSeo() {
   ]);
   if (!robotsResponse?.ok) findings.push({ severity: "medium", path: "/robots.txt", issue: "robots.txt unavailable" });
   if (!sitemapResponse?.ok) findings.push({ severity: "high", path: "/sitemap.xml", issue: "sitemap.xml unavailable" });
-  if (/disallow:\\s*\\//i.test(robotsText)) findings.push({ severity: "high", path: "/robots.txt", issue: "robots.txt appears to disallow the whole site" });
+  if (/disallow:\s*\//i.test(robotsText)) findings.push({ severity: "high", path: "/robots.txt", issue: "robots.txt appears to disallow the whole site" });
   return {
     agent: "Master SEO Agent",
     mode: "scheduled_read_only_technical_seo_audit",
