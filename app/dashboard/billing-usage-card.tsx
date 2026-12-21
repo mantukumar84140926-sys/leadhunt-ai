@@ -19,8 +19,8 @@ function UsageMeter({ label, used, limit }: { label: string; used: number; limit
   return (
     <div className="billing-usage-item">
       <div className="billing-usage-heading"><span>{label}</span><strong>{used} / {limit}</strong></div>
-      <div className="billing-usage-track" role="progressbar" aria-label={label + " monthly usage"} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(used, limit)}>
-        <span style={{ width: percentage + "%" }} />
+      <div className="billing-usage-track" role="progressbar" aria-label={label + " monthly usage"} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(used, limit)} style={{ height: 8, borderRadius: 99, background: "var(--border, #e5e7eb)", overflow: "hidden" }}>
+        <span style={{ display: "block", height: "100%", width: percentage + "%", borderRadius: 99, background: "var(--primary, #16845b)" }} />
       </div>
     </div>
   );
