@@ -418,12 +418,13 @@ export async function executeCeoOrchestrator(workspaceId: string) {
         and status = 'failed'
         and created_at >= now() - interval '24 hours'
       group by agent_key order by total desc, agent_key`,
-    sql`select count(*)::int as total
-      from internal_agent_runs
-      where workspace_id = ${workspaceId}::uuid
-        and approval_required = true
-        and approved_at is null
-        and status in ('pending_approval', 'completed')`,
+    sql`select (
+        (select count(*) from internal_agent_runs
+          where workspace_id = ${workspaceId}::uuid and status = 'pending_approval')
+        +
+        (select count(*) from agent_tasks
+          where workspace_id = ${workspaceId}::uuid and status = 'pending_approval')
+      )::int as total`,
   ]);
   const normalized = agents.map((row) => ({
     agentKey: String(row.agent_key),
