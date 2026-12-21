@@ -1,13 +1,13 @@
-import { cookies } from "next/headers";
+import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import DashboardClient from "./dashboard-client";
-import { getWorkspaceForSessionToken, SESSION_COOKIE } from "@/lib/account-auth";
+import { authOptions } from "@/lib/auth-options";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const jar = await cookies();
-  const session = await getWorkspaceForSessionToken(jar.get(SESSION_COOKIE)?.value || "");
-  if (!session) redirect("/login");
+  const session = await getServerSession(authOptions);
+  const workspaceId = (session?.user as (typeof session.user & { workspaceId?: string }) | undefined)?.workspaceId;
+  if (!session?.user || !workspaceId) redirect("/login");
   return <DashboardClient />;
 }
