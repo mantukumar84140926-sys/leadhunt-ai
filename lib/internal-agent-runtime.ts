@@ -392,3 +392,65 @@ export async function executeInternalAgent(agentKey: AgentKey) {
     case "security_qa_compliance": return runSecurityQaCompliance();
   }
 }
+
+
+/**
+ * Read-only Master CEO / Orchestrator report.
+ * It coordinates the 12 internal agents by summarizing their persisted runs;
+ * it never dispatches external actions or changes customer/business data.
+ */
+export async function executeCeoOrchestrator(workspaceId: string) {
+  const sql = getSql();
+  const [agents, recentFailures, pendingApprovals] = await Promise.all([
+    sql`select d.agent_key, d.display_name, d.enabled, d.approval_required,
+      count(r.id) filter (where r.created_at >= now() - interval '24 hours')::int as runs_24h,
+      count(r.id) filter (where r.created_at >= now() - interval '24 hours' and r.status = 'failed')::int as failures_24h,
+      count(r.id) filter (where r.status = 'running')::int as currently_running,
+      max(r.finished_at) as last_finished_at
+      from internal_agent_definitions d
+      left join internal_agent_runs r on r.agent_key = d.agent_key and r.workspace_id = ${workspaceId}::uuid
+      where d.agent_key <> 'ceo_orchestrator'
+      group by d.agent_key, d.display_name, d.enabled, d.approval_required
+      order by d.agent_key`,
+    sql`select agent_key, count(*)::int as total
+      from internal_agent_runs
+      where workspace_id = ${workspaceId}::uuid
+        and status = 'failed'
+        and created_at >= now() - interval '24 hours'
+      group by agent_key order by total desc, agent_key`,
+    sql`select count(*)::int as total
+      from internal_agent_runs
+      where workspace_id = ${workspaceId}::uuid
+        and approval_required = true
+        and approved_at is null
+        and status in ('pending_approval', 'completed')`,
+  ]);
+  const normalized = agents.map((row) => ({
+    agentKey: String(row.agent_key),
+    name: String(row.display_name),
+    enabled: Boolean(row.enabled),
+    approvalRequired: Boolean(row.approval_required),
+    runsLast24Hours: Number(row.runs_24h || 0),
+    failuresLast24Hours: Number(row.failures_24h || 0),
+    currentlyRunning: Number(row.currently_running || 0),
+    lastFinishedAt: row.last_finished_at ? new Date(String(row.last_finished_at)).toISOString() : null,
+  }));
+  return {
+    agent: "Master CEO / Orchestrator",
+    mode: "read_only_internal_operations_orchestration",
+    generatedAt: new Date().toISOString(),
+    internalAgentsExpected: 12,
+    internalAgentsRegistered: normalized.length,
+    enabledAgents: normalized.filter((agent) => agent.enabled).length,
+    runsLast24Hours: normalized.reduce((sum, agent) => sum + agent.runsLast24Hours, 0),
+    failuresLast24Hours: normalized.reduce((sum, agent) => sum + agent.failuresLast24Hours, 0),
+    pendingApprovals: Number(pendingApprovals[0]?.total || 0),
+    agents: normalized,
+    failureBreakdown: recentFailures.map((row) => ({ agentKey: String(row.agent_key), failures: Number(row.total) })),
+    safeguards: [
+      "Read-only coordination report; no agent was dispatched by this endpoint.",
+      "No email, social post, payment or customer-facing action was executed.",
+      "External actions remain approval-gated.",
+    ],
+  };
+}
