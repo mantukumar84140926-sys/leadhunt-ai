@@ -1,6 +1,7 @@
 import { getSql } from "@/lib/db";
 
 type AgentKey =
+  | "master_seo"
   | "growth_marketing"
   | "content_marketing"
   | "social_media"
@@ -25,7 +26,7 @@ type PageSnapshot = {
 };
 
 const AGENT_KEYS: AgentKey[] = [
-  "growth_marketing", "content_marketing", "social_media",
+  "master_seo", "growth_marketing", "content_marketing", "social_media",
   "customer_acquisition", "sales_conversion", "payment_billing",
   "customer_support", "email_communications", "finance_revenue",
   "analytics_growth", "security_qa_compliance",
@@ -325,12 +326,59 @@ async function runSecurityQaCompliance() {
   };
 }
 
+
+async function runMasterSeo() {
+  const base = getBaseUrl();
+  if (!base) {
+    return { agent: "Master SEO Agent", mode: "read_only_technical_seo_audit", error: "LEADHUT_CANONICAL_URL is not configured with a valid HTTPS URL.", changesMade: false };
+  }
+  const [robotsResponse, sitemapResponse] = await Promise.all([
+    fetch(new URL("/robots.txt", base), { redirect: "manual", signal: AbortSignal.timeout(8000) }).catch(() => null),
+    fetch(new URL("/sitemap.xml", base), { redirect: "manual", signal: AbortSignal.timeout(8000) }).catch(() => null),
+  ]);
+  const robotsText = robotsResponse?.ok ? (await robotsResponse.text()).slice(0, 50000) : "";
+  const sitemapText = sitemapResponse?.ok ? (await sitemapResponse.text()).slice(0, 500000) : "";
+  const urls = Array.from(sitemapText.matchAll(/<loc>\\s*([^<]+?)\\s*<\\/loc>/gi))
+    .map(match => {
+      try {
+        const url = new URL(match[1].trim(), base);
+        return url.protocol === "https:" && url.origin === base.origin ? url.pathname : null;
+      } catch { return null; }
+    })
+    .filter((path): path is string => Boolean(path))
+    .slice(0, 15);
+  const paths = urls.length ? urls : ["/", "/pricing", "/signup", "/login"];
+  const pages = await inspectSitePaths(paths);
+  const findings = pages.flatMap(page => [
+    ...(page.status !== 200 ? [{ severity: "high", path: page.path, issue: "HTTP status " + page.status }] : []),
+    ...(!page.title ? [{ severity: "medium", path: page.path, issue: "Missing title" }] : []),
+    ...(!page.description ? [{ severity: "medium", path: page.path, issue: "Missing meta description" }] : []),
+    ...(!page.h1 ? [{ severity: "low", path: page.path, issue: "Missing H1" }] : []),
+  ]);
+  if (!robotsResponse?.ok) findings.push({ severity: "medium", path: "/robots.txt", issue: "robots.txt unavailable" });
+  if (!sitemapResponse?.ok) findings.push({ severity: "high", path: "/sitemap.xml", issue: "sitemap.xml unavailable" });
+  if (/disallow:\\s*\\//i.test(robotsText)) findings.push({ severity: "high", path: "/robots.txt", issue: "robots.txt appears to disallow the whole site" });
+  return {
+    agent: "Master SEO Agent",
+    mode: "scheduled_read_only_technical_seo_audit",
+    auditedAt: new Date().toISOString(),
+    robots: { status: robotsResponse?.status || 0, available: Boolean(robotsResponse?.ok) },
+    sitemap: { status: sitemapResponse?.status || 0, available: Boolean(sitemapResponse?.ok), discoveredUrls: urls.length, checkedUrls: pages.length },
+    summary: { pagesChecked: pages.length, high: findings.filter(item => item.severity === "high").length, medium: findings.filter(item => item.severity === "medium").length, low: findings.filter(item => item.severity === "low").length },
+    pages,
+    findings,
+    changesMade: false,
+    safeguards: ["Read-only audit; no production content, metadata, robots rules or sitemap were changed.", "Search Console indexing requests are not sent by this scheduled audit."],
+  };
+}
+
 export function isRunnableInternalAgent(agentKey: string): agentKey is AgentKey {
   return AGENT_KEYS.includes(agentKey as AgentKey);
 }
 
 export async function executeInternalAgent(agentKey: AgentKey) {
   switch (agentKey) {
+    case "master_seo": return runMasterSeo();
     case "growth_marketing": return runGrowthMarketing();
     case "content_marketing": return runContentMarketing();
     case "social_media": return runSocialMedia();
