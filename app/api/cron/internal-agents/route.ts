@@ -50,7 +50,6 @@ export async function POST(request: Request) {
       ) recent on true
       where lease.acquired
         and d.enabled=true
-        and d.agent_key <> 'master_seo'
         and d.agent_key <> 'ceo_orchestrator'
         and (recent.last_run_at is null or recent.last_run_at < now() - interval '55 minutes')
       order by recent.last_run_at asc nulls first, d.agent_key asc
