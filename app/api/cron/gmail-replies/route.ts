@@ -18,27 +18,32 @@ export async function POST(request: Request) {
   if (!isAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401, headers: noStore });
   }
-  const ownerEmail = process.env.LEADHUT_ADMIN_EMAIL?.trim().toLowerCase();
-  if (!ownerEmail || !process.env.DATABASE_URL) {
-    return NextResponse.json({ error: "Owner identity or database is not configured." }, { status: 503, headers: noStore });
+  if (!process.env.DATABASE_URL) {
+    return NextResponse.json({ error: "Database is not configured." }, { status: 503, headers: noStore });
   }
   try {
     const sql = getSql();
-    const owners = await sql`select workspace_id from workspace_users where lower(email)=${ownerEmail} limit 1`;
-    const workspaceId = owners[0]?.workspace_id;
-    if (!workspaceId) {
-      return NextResponse.json({ ok: true, status: "skipped", reason: "owner_workspace_not_created" }, { headers: noStore });
-    }
-    const connections = await sql`select 1 from workspace_gmail_connections where workspace_id=${workspaceId} limit 1`;
+    // Round-robin by last token refresh so every connected workspace gets a turn.
+    const connections = await sql`select workspace_id from workspace_gmail_connections order by updated_at asc limit 3`;
     if (!connections.length) {
-      return NextResponse.json({ ok: true, status: "skipped", reason: "gmail_not_connected" }, { headers: noStore });
+      return NextResponse.json({ ok: true, status: "skipped", reason: "no_gmail_workspaces_connected" }, { headers: noStore });
     }
-    const result = await syncWorkspaceGmailReplies(String(workspaceId));
-    return NextResponse.json({ ok: true, status: "completed", ...result }, { headers: noStore });
-  } catch (error) {
-    return NextResponse.json(
-      { ok: false, status: "failed", error: error instanceof Error ? error.message.slice(0, 300) : "Scheduled Gmail reply sync failed." },
-      { status: 502, headers: noStore },
-    );
+    const outcomes = await Promise.all(connections.map(async row => {
+      const workspaceId = String(row.workspace_id);
+      try {
+        const result = await syncWorkspaceGmailReplies(workspaceId, { maxThreads: 5, requestTimeoutMs: 7000 });
+        return { status: result.skipped ? "skipped" : "completed", ...result };
+      } catch (error) {
+        // Rotate past a revoked or misconfigured mailbox so it cannot block other tenants.
+        try { await sql`update workspace_gmail_connections set updated_at=now() where workspace_id=${workspaceId}`; } catch {}
+        return { status: "failed", error: error instanceof Error ? error.message.slice(0, 200) : "Reply sync failed." };
+      }
+    }));
+    const completed = outcomes.filter(item => item.status === "completed").length;
+    const failed = outcomes.filter(item => item.status === "failed").length;
+    const skipped = outcomes.filter(item => item.status === "skipped").length;
+    return NextResponse.json({ ok: failed === 0, status: "completed", workspacesChecked: outcomes.length, completed, failed, skipped, outcomes }, { headers: noStore });
+  } catch {
+    return NextResponse.json({ error: "Could not run scheduled Gmail reply sync." }, { status: 503, headers: noStore });
   }
 }
