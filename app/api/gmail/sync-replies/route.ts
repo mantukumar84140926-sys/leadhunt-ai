@@ -99,7 +99,7 @@ export async function POST(request: Request) {
     taskId = String(taskRows[0].id);
     await sql`insert into agent_events (workspace_id, workflow_id, task_id, agent_key, event_type, message, details) values (${auth.workspaceId}, ${workflowId}::uuid, ${taskId}::uuid, 'reply_followup', 'started', 'Checking replies in Gmail threads previously sent by LeadHut.', '{}'::jsonb)`;
 
-    const sentEvents = await sql`select distinct details->>'threadId' as thread_id from agent_events where workspace_id = ${auth.workspaceId} and agent_key = 'outbound_delivery' and event_type = 'email_sent' and created_at > now() - interval '90 days' and coalesce(details->>'threadId','') <> '' order by thread_id limit 100`;
+    const sentEvents = await sql`select distinct details->>'threadId' as thread_id from agent_events where workspace_id = ${auth.workspaceId} and agent_key = 'outbound_delivery' and event_type = 'completed' and created_at > now() - interval '90 days' and coalesce(details->>'threadId','') <> '' order by thread_id limit 100`;
     const threadIds = sentEvents.map(row => String((row as { thread_id: string }).thread_id)).filter(Boolean);
     const prospects = await sql`select id, email, company from prospects where workspace_id = ${auth.workspaceId} and coalesce(email,'') <> ''`;
     const prospectByEmail = new Map(prospects.map(row => [String((row as { email: string }).email).toLowerCase(), row as { id: string; email: string; company: string }]));
