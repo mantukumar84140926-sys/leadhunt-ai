@@ -32,6 +32,9 @@ export async function POST(request: Request) {
       const workspaceId = String(row.workspace_id);
       try {
         const result = await syncWorkspaceGmailReplies(workspaceId, { maxThreads: 5, requestTimeoutMs: 7000 });
+        if (result.skipped) {
+          await sql`update workspace_gmail_connections set updated_at=now() where workspace_id=${workspaceId}`;
+        }
         return { status: result.skipped ? "skipped" : "completed", ...result };
       } catch (error) {
         // Rotate past a revoked or misconfigured mailbox so it cannot block other tenants.
