@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       select pg_try_advisory_xact_lock(hashtext('leadhut_internal_agent_scheduler')) as acquired
     ),
     due as (
-      select d.agent_key
+      select d.agent_key, d.approval_required
       from internal_agent_definitions d
       cross join lease
       left join lateral (
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     created as (
       insert into internal_agent_runs
         (workspace_id, agent_key, status, trigger_source, approval_required, input, started_at)
-      select ${workspaceId}, due.agent_key, 'running', 'scheduler', true,
+      select ${workspaceId}, due.agent_key, 'running', 'scheduler', due.approval_required,
         jsonb_build_object('schedule', 'continuous_55_minute_rotation'), now()
       from due
       returning id, agent_key
