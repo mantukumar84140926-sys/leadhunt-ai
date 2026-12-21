@@ -57,8 +57,8 @@ export async function syncWorkspaceGmailReplies(
   workspaceId: string,
   options: { maxThreads?: number; requestTimeoutMs?: number } = {},
 ) {
-  const maxThreads = Math.max(1, Math.min(100, Math.floor(options.maxThreads ?? 100)));
-  const requestTimeoutMs = Math.max(4000, Math.min(15000, Math.floor(options.requestTimeoutMs ?? 15000)));
+  const maxThreads = Math.max(1, Math.min(100, Math.floor(options.maxThreads ?? 5)));
+  const requestTimeoutMs = Math.max(4000, Math.min(15000, Math.floor(options.requestTimeoutMs ?? 7000)));
   const sql = getSql();
   const workflowId = randomUUID();
   let taskId = "";
