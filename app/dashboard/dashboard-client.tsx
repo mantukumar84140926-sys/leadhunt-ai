@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { signOut as googleSignOut } from "next-auth/react";
 import { useEffect, useState } from "react";
 import OutreachDraftBuilder from "./outreach-draft-builder";
 import AgentCommandCenter from "./agent-command-center";
@@ -249,7 +250,7 @@ export default function DashboardClient() {
     setNotice("Prospect removed from your workspace.");
   }
 
-  async function signOut() { await fetch('/api/auth/logout', { method: 'POST' }); window.location.assign('/login'); }
+  async function signOut() { await googleSignOut({ callbackUrl: '/login' }); }
 
   const visibleProspects = prospects
     .filter((item) => priorityFilter === "All" || qualificationPriority(item) === priorityFilter)
