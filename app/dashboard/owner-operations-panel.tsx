@@ -46,7 +46,11 @@ export default function OwnerOperationsPanel() {
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    const interval = window.setInterval(() => { void refresh(); }, 30_000);
+    return () => window.clearInterval(interval);
+  }, [refresh]);
   if (hidden) return null;
 
   return (
@@ -61,12 +65,14 @@ export default function OwnerOperationsPanel() {
           <div className="stat-card"><span>Agents enabled</span><strong>{report.enabledAgents} / {report.internalAgentsExpected}</strong></div>
           <div className="stat-card"><span>Runs in 24 hours</span><strong>{report.runsLast24Hours}</strong></div>
           <div className="stat-card"><span>Failures in 24 hours</span><strong>{report.failuresLast24Hours}</strong></div>
+          <div className="stat-card"><span>Running now</span><strong>{report.agents.reduce((total, agent) => total + agent.currentlyRunning, 0)}</strong></div>
           <div className="stat-card"><span>Pending approvals</span><strong>{report.pendingApprovals}</strong></div>
         </div>
         <div className="owner-agent-list">
           {report.agents.map((agent) => <div className="usage-row" key={agent.agentKey}>
             <span>{agent.name}</span>
-            <strong>{agent.enabled ? "Enabled" : "Paused"} · {agent.runsLast24Hours} runs · {agent.failuresLast24Hours} failures</strong>
+            <strong>{agent.enabled ? "Enabled" : "Paused"} · {agent.runsLast24Hours} runs · {agent.failuresLast24Hours} failures · {agent.currentlyRunning} running</strong>
+            <small>{agent.lastFinishedAt ? "Last completed: " + new Date(agent.lastFinishedAt).toLocaleString() : "No completed run recorded yet"}</small>
           </div>)}
         </div>
       </>}
