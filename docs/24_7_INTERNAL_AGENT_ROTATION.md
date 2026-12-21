@@ -2,7 +2,7 @@
 
 ## Runtime
 - GitHub Actions requests `/api/cron/internal-agents` every five minutes.
-- Each invocation takes a PostgreSQL advisory lease, selects one enabled internal agent that has not run in the previous 55 minutes, persists a run and event, executes the existing server-side workflow, and stores its report.\n- The same scheduled job also calls `/api/cron/gmail-replies`; when the owner workspace has Gmail connected, it refreshes the encrypted OAuth token, checks the 100 most recently sent LeadHut Gmail threads, saves new replies idempotently, and records opt-outs for future suppression.
+- Each invocation takes a PostgreSQL advisory lease, selects one enabled internal agent that has not run in the previous 55 minutes, persists a run and event, executes the existing server-side workflow, and stores its report.\n- The same scheduled job also calls `/api/cron/gmail-replies`; for up to three connected customer workspaces per cycle, it refreshes the encrypted OAuth token, checks the five most recently sent LeadHut Gmail threads per workspace, saves new replies idempotently, and records opt-outs for future suppression.
 - All twelve internal business workflows rotate continuously, including a scheduled read-only Master SEO audit. With an uninterrupted schedule, each gets approximately one run per 60 minutes (12 agents × one invocation every five minutes).
 - Failed runs are persisted and become eligible for retry after the 55-minute rotation window.
 - GitHub Actions concurrency prevents overlapping workflow jobs; the database advisory lock is the application-level guard.
