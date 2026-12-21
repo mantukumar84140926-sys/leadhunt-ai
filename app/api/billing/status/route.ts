@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       ok: true,
       billingEnabled: BILLING_LAUNCH_ENABLED,
-      plan: { id: freePlan.id, name: freePlan.name, monthlyCredits: freePlan.monthlyCredits },
+      plan: { id: freePlan.id, name: freePlan.name, plannedMonthlyCredits: freePlan.monthlyCredits },
       currency: "USD",
       usage: {
         prospects: { used: usage.prospects || 0, limit: 20, remaining: Math.max(0, 20 - (usage.prospects || 0)) },
