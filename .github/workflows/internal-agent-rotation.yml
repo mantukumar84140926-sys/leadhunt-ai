@@ -1,0 +1,33 @@
+name: LeadHut 24x7 Internal Agent Rotation
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: leadhut-internal-agent-rotation
+  cancel-in-progress: false
+
+jobs:
+  run-next-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Trigger one due internal agent
+        env:
+          LEADHUT_CRON_SECRET: ${{ secrets.LEADHUT_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$LEADHUT_CRON_SECRET" ]; then
+            echo "Missing GitHub Actions secret: LEADHUT_CRON_SECRET"
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer $LEADHUT_CRON_SECRET" \
+            --header "Content-Type: application/json" \
+            https://leadhunt-ai-nu.vercel.app/api/cron/internal-agents
