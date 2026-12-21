@@ -66,6 +66,27 @@ export async function syncWorkspaceGmailReplies(
     const rows = await sql`select email, encrypted_tokens, scope from workspace_gmail_connections where workspace_id = ${workspaceId} limit 1`;
     if (!rows.length) return { skipped: true, reason: "gmail_not_connected", threadsChecked: 0, repliesFound: 0, repliesSaved: 0, optOutsSuppressed: 0 };
     const connection = rows[0] as { email: string; encrypted_tokens: string; scope: string };
+    const sentEvents = await sql`with sent_threads as (
+        select details->>'threadId' as thread_id, max(created_at) as last_sent_at
+        from agent_events
+        where workspace_id = ${workspaceId} and agent_key = 'outbound_delivery'
+          and event_type = 'completed' and created_at > now() - interval '90 days'
+          and coalesce(details->>'threadId','') <> ''
+        group by details->>'threadId'
+      ), checked_threads as (
+        select details->>'threadId' as thread_id, max(created_at) as last_checked_at
+        from agent_events
+        where workspace_id = ${workspaceId} and agent_key = 'reply_followup'
+          and event_type = 'thread_checked'
+        group by details->>'threadId'
+      )
+      select sent_threads.thread_id
+      from sent_threads left join checked_threads using (thread_id)
+      order by coalesce(checked_threads.last_checked_at, 'epoch'::timestamptz) asc,
+        sent_threads.last_sent_at desc
+      limit ${maxThreads}`;
+    const threadIds = sentEvents.map(row => String((row as { thread_id: string }).thread_id)).filter(Boolean);
+    if (!threadIds.length) return { skipped: true, reason: "no_sent_threads_to_check", threadsChecked: 0, repliesFound: 0, repliesSaved: 0, optOutsSuppressed: 0 };
     if (!connection.scope?.split(" ").includes("https://www.googleapis.com/auth/gmail.readonly")) {
       throw new Error("Reconnect Gmail and grant read-only inbox permission to sync replies.");
     }
@@ -87,26 +108,7 @@ export async function syncWorkspaceGmailReplies(
     taskId = String(taskRows[0].id);
     await sql`insert into agent_events (workspace_id, workflow_id, task_id, agent_key, event_type, message, details) values (${workspaceId}, ${workflowId}::uuid, ${taskId}::uuid, 'reply_followup', 'started', 'Checking replies in Gmail threads previously sent by LeadHut.', '{}'::jsonb)`;
 
-    const sentEvents = await sql`with sent_threads as (
-        select details->>'threadId' as thread_id, max(created_at) as last_sent_at
-        from agent_events
-        where workspace_id = ${workspaceId} and agent_key = 'outbound_delivery'
-          and event_type = 'completed' and created_at > now() - interval '90 days'
-          and coalesce(details->>'threadId','') <> ''
-        group by details->>'threadId'
-      ), checked_threads as (
-        select details->>'threadId' as thread_id, max(created_at) as last_checked_at
-        from agent_events
-        where workspace_id = ${workspaceId} and agent_key = 'reply_followup'
-          and event_type = 'thread_checked'
-        group by details->>'threadId'
-      )
-      select sent_threads.thread_id
-      from sent_threads left join checked_threads using (thread_id)
-      order by coalesce(checked_threads.last_checked_at, 'epoch'::timestamptz) asc,
-        sent_threads.last_sent_at desc
-      limit ${maxThreads}`;
-    const threadIds = sentEvents.map(row => String((row as { thread_id: string }).thread_id)).filter(Boolean);
+
     const prospects = await sql`select id, email, company from prospects where workspace_id = ${workspaceId} and coalesce(email,'') <> ''`;
     const prospectByEmail = new Map(prospects.map(row => [String((row as { email: string }).email).toLowerCase(), row as { id: string; email: string; company: string }]));
     let found = 0, saved = 0, suppressed = 0;
