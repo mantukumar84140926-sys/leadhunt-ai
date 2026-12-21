@@ -7,7 +7,11 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const session = await getServerSession(authOptions);
-  const workspaceId = (session?.user as (typeof session.user & { workspaceId?: string }) | undefined)?.workspaceId;
-  if (!session?.user || !workspaceId) redirect("/login");
+  const user = session?.user;
+  const workspaceId = user
+    ? (user as typeof user & { workspaceId?: string }).workspaceId
+    : undefined;
+
+  if (!user || !workspaceId) redirect("/login");
   return <DashboardClient />;
 }
