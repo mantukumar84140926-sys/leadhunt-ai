@@ -3,7 +3,7 @@
 ## Runtime
 - GitHub Actions requests `/api/cron/internal-agents` every five minutes.
 - Each invocation takes a PostgreSQL advisory lease, selects one enabled internal agent that has not run in the previous 55 minutes, persists a run and event, executes the existing server-side workflow, and stores its report.
-- Eleven deterministic internal workflows rotate continuously. With an uninterrupted schedule, each gets approximately one run per 55 minutes.
+- All twelve internal business workflows rotate continuously, including a scheduled read-only Master SEO audit. With an uninterrupted schedule, each gets approximately one run per 60 minutes (12 agents × one invocation every five minutes).
 - Failed runs are persisted and become eligible for retry after the 55-minute rotation window.
 - GitHub Actions concurrency prevents overlapping workflow jobs; the database advisory lock is the application-level guard.
 
@@ -13,7 +13,7 @@
 - It never sends email, publishes social posts, processes payments, edits production content, or changes customer data.
 - External actions remain approval-gated.
 - The Master CEO Orchestrator is still a read-only coordinator/reporting role, not an autonomous dispatcher.
-- Master SEO remains a separate manual read-only audit in this phase; it is not part of the scheduled eleven-agent rotation.
+- Master SEO runs a scheduled read-only audit of robots.txt, sitemap.xml and up to fifteen same-host pages. It does not modify production content or submit indexing requests.
 
 ## Activation requirements
 1. Deploy this branch to the intended production environment after review.
