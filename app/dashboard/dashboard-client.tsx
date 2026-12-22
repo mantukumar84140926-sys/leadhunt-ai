@@ -287,9 +287,19 @@ export default function DashboardClient() {
         <div className="dash-content">
           <div className="welcome-row"><div><div className="eyebrow">YOUR NEXT CUSTOMER STARTS WITH RESEARCH</div><h1>Good to have you here.</h1><p>Paste one business link. Your AI agents research potential customers and prepare outreach for your review.</p></div><span className="welcome-mark">✳</span></div>
           <div className="notice-bar"><span>ⓘ</span>{notice}</div>
+          <section className="simple-start-card" aria-label="Start lead research">
+            <div className="simple-start-copy"><span className="eyebrow">ONE LINK. ONE CLICK.</span><h2>Find your next customers</h2><p>Enter your business website. LeadHut will research potential customers, enrich public business details, score leads and prepare outreach drafts.</p></div>
+            <form className="simple-start-form" onSubmit={analyze}>
+              <label htmlFor="simple-business-url">Your business website</label>
+              <div className="simple-url-row"><input id="simple-business-url" type="url" inputMode="url" autoComplete="url" placeholder="https://yourbusiness.com" value={url} onChange={(e) => { setUrl(e.target.value); setAnalysis(null); setSubmitted(false); }} required /><button type="submit" disabled={analyzing || !cloudToken}>{analyzing ? "Starting..." : "Start finding customers →"}</button></div>
+              <small>No extra business details or setup forms required.</small>
+              {analyzing && <p className="simple-progress" role="status">Reading your website and preparing the research workflow…</p>}
+              {analysisError && <p className="analysis-error" role="alert">{analysisError}</p>}
+              {submitted && analysis && <p className="simple-progress" role="status">Website scanned. Your research workflow is starting automatically.</p>}
+            </form>
+          </section>
           <AgentCommandCenter cloudToken={cloudToken} website={analysis?.url || ""} profile={{ businessName: analysis?.siteName || "", industry: analysis?.category || "", description: analysis?.description || "" }} onProspectsChanged={async () => { try { const response = await fetch("/api/prospects", { headers: { Authorization: "Bearer " + cloudToken }, cache: "no-store" }); const data = await response.json(); if (response.ok && Array.isArray(data.prospects)) setProspects(data.prospects as Prospect[]); } catch { /* Keep the existing list visible if refresh is temporarily unavailable. */ } }} />
-          <BillingUsageCard />
-          <OwnerOperationsPanel />
+          <div className="advanced-owner-panels"><BillingUsageCard /><OwnerOperationsPanel /></div>
           <div className="stat-grid"><div className="stat-card"><span>Prospects in workspace</span><strong>{prospects.length}</strong><div className="stat-foot">Saved and discovered business records</div></div><div className="stat-card"><span>Agent workflow</span><strong>Live</strong><div className="stat-foot">Watch the six-agent Command Center above</div></div><div className="stat-card"><span>Sending safeguard</span><strong>Approval required</strong><div className="stat-foot">Email sends only after approval and your explicit action</div></div><div className="stat-card"><span>Reply handling</span><strong>Review first</strong><div className="stat-foot">Gmail replies are classified for review, never auto-replied</div></div></div>
 
           <div className="dash-grid">
@@ -307,6 +317,7 @@ export default function DashboardClient() {
             <section className="panel setup-panel"><div className="panel-title"><div><span className="panel-icon purple">✦</span><div><h2>Your next steps</h2><p>A simple path to your first campaign.</p></div></div></div><div className="check-list"><div><span className="check-empty">1</span><div><b>Add your business website</b><small>Save the site you want to research.</small></div><span className="todo-tag">START HERE</span></div><div><span className="check-empty">2</span><div><b>Review discovered prospects</b><small>LeadHut researches and saves candidates automatically; add one manually only if needed.</small></div></div><div><span className="check-empty">3</span><div><b>Review outreach drafts</b><small>Nothing is sent automatically.</small></div></div></div></section>
           </div>
 
+          <section className="simple-results-card" aria-live="polite"><div className="simple-results-heading"><div><span className="eyebrow">YOUR RESEARCH RESULTS</span><h2>Potential customers</h2></div><strong>{prospects.length} found</strong></div>{prospects.length === 0 ? <p className="simple-empty">Your researched leads will appear here automatically after the workflow runs.</p> : <div className="simple-results-list">{visibleProspects.slice(0, 8).map((item) => <article key={item.id}><div><b>{item.company}</b><span>{item.contact || "Business contact not found yet"}</span></div><div className="simple-result-meta"><b>{qualificationPriority(item)} priority</b><span>{item.email || "Public email not found"}</span></div></article>)}</div>}</section>
           <section className="panel prospects-panel" id="leads"><div className="panel-title"><div><span className="panel-icon green">◎</span><div><h2>Discovered prospects</h2><p>AI-researched businesses appear here automatically. You can also add a record manually.</p></div></div><span className="step-pill">{prospects.length} SAVED</span></div>
             <details className="manual-prospect-details">
               <summary>Add a prospect manually (optional)</summary>
