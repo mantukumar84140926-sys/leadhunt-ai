@@ -455,3 +455,6 @@ a{color:inherit}
 .simple-result-meta b{color:#16834d;font-size:11px}
 .simple-empty{color:#78877d;font-size:13px;line-height:1.6}
 @media(max-width:620px){.dash-content{padding:22px 14px 44px!important}.simple-url-row{grid-template-columns:1fr}.simple-url-row button{min-height:48px}.simple-step-list li{gap:9px}.simple-step-status{font-size:10px}.simple-results-list article{align-items:flex-start;flex-direction:column}.simple-result-meta{text-align:left}.welcome-row p{font-size:13px}}
+
+.outreach-builder-panel{display:none!important}
+.dash-footer{margin-top:24px;text-align:center;color:#94a39a;font-size:11px}
