@@ -46,6 +46,7 @@ export default function DashboardClient() {
   const [notice, setNotice] = useState("Paste your business website link to start. LeadHut AI will handle the research workflow.");
   const [url, setUrl] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [researchRunId, setResearchRunId] = useState(0);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<WebsiteAnalysis | null>(null);
   const [analysisError, setAnalysisError] = useState("");
@@ -107,6 +108,7 @@ export default function DashboardClient() {
       const result = payload.analysis as WebsiteAnalysis;
       setAnalysis(result);
       setSubmitted(true);
+      setResearchRunId((current) => current + 1);
       setNotice("Website analyzed. LeadHut AI is automatically researching potential customers now.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Website analysis failed. Please try again.";
@@ -296,7 +298,7 @@ export default function DashboardClient() {
               {submitted && analysis && <p className="simple-progress" role="status">Website scanned. Your research workflow is starting automatically.</p>}
             </form>
           </section>
-          <AgentCommandCenter cloudToken={cloudToken} website={analysis?.url || ""} profile={{ businessName: analysis?.siteName || "", industry: analysis?.category || "", description: analysis?.description || "" }} onProspectsChanged={async () => { try { const response = await fetch("/api/prospects", { headers: { Authorization: "Bearer " + cloudToken }, cache: "no-store" }); const data = await response.json(); if (response.ok && Array.isArray(data.prospects)) setProspects(data.prospects as Prospect[]); } catch { /* Keep the existing list visible if refresh is temporarily unavailable. */ } }} />
+          <AgentCommandCenter cloudToken={cloudToken} website={analysis?.url || ""} runId={researchRunId} profile={{ businessName: analysis?.siteName || "", industry: analysis?.category || "", description: analysis?.description || "" }} onProspectsChanged={async () => { try { const response = await fetch("/api/prospects", { headers: { Authorization: "Bearer " + cloudToken }, cache: "no-store" }); const data = await response.json(); if (response.ok && Array.isArray(data.prospects)) setProspects(data.prospects as Prospect[]); } catch { /* Keep the existing list visible if refresh is temporarily unavailable. */ } }} />
           <div className="stat-grid"><div className="stat-card"><span>Prospects in workspace</span><strong>{prospects.length}</strong><div className="stat-foot">Saved and discovered business records</div></div><div className="stat-card"><span>Agent workflow</span><strong>Live</strong><div className="stat-foot">Watch the six-agent Command Center above</div></div><div className="stat-card"><span>Sending safeguard</span><strong>Approval required</strong><div className="stat-foot">Email sends only after approval and your explicit action</div></div><div className="stat-card"><span>Reply handling</span><strong>Review first</strong><div className="stat-foot">Gmail replies are classified for review, never auto-replied</div></div></div>
 
           <div className="dash-grid">
