@@ -38,6 +38,7 @@ function recordCompleteness(item: Prospect) { return Number.isFinite(item.comple
 function qualificationScore(item: Pick<Prospect, "contact" | "website" | "email" | "notes" | "sourceUrl" | "verification"> & { leadScore?: number }) { return typeof item.leadScore === "number" && Number.isFinite(item.leadScore) ? item.leadScore : (item.website ? 20 : 0) + (item.email ? 15 : 0) + (item.contact ? 10 : 0) + (item.notes ? 10 : 0) + (item.sourceUrl ? 25 : 0) + (item.verification === "Verified" ? 20 : 0); }
 function qualificationPriority(item: Prospect) { const score = qualificationScore({ ...item, sourceUrl: item.sourceUrl || "", verification: item.verification || "Unverified" }); return score >= 75 ? "High" : score >= 45 ? "Medium" : "Low"; }
 export default function DashboardClient() {
+  const [draftRefreshKey, setDraftRefreshKey] = useState(0);
   const [drafts] = useState<{ id: number; company: string; type: string; text: string; initials: string; color: string }[]>([]);
   const [prospects, setProspects] = useState<Prospect[]>([]);
   const [cloudToken, setCloudToken] = useState("");
@@ -298,7 +299,7 @@ export default function DashboardClient() {
               {submitted && analysis && <p className="simple-progress" role="status">Website scanned. Your research workflow is starting automatically.</p>}
             </form>
           </section>
-          <AgentCommandCenter cloudToken={cloudToken} website={analysis?.url || ""} runId={researchRunId} profile={{ businessName: analysis?.siteName || "", industry: analysis?.category || "", description: analysis?.description || "" }} onProspectsChanged={async () => { try { const response = await fetch("/api/prospects", { headers: { Authorization: "Bearer " + cloudToken }, cache: "no-store" }); const data = await response.json(); if (response.ok && Array.isArray(data.prospects)) setProspects(data.prospects as Prospect[]); } catch { /* Keep the existing list visible if refresh is temporarily unavailable. */ } }} />
+          <AgentCommandCenter cloudToken={cloudToken} website={analysis?.url || ""} runId={researchRunId} profile={{ businessName: analysis?.siteName || "", industry: analysis?.category || "", description: analysis?.description || "" }} onProspectsChanged={async () => { try { const response = await fetch("/api/prospects", { headers: { Authorization: "Bearer " + cloudToken }, cache: "no-store" }); const data = await response.json(); if (response.ok && Array.isArray(data.prospects)) setProspects(data.prospects as Prospect[]); } catch { /* Keep the existing list visible if refresh is temporarily unavailable. */ } finally { setDraftRefreshKey((current) => current + 1); } }} />
           <div className="stat-grid"><div className="stat-card"><span>Prospects in workspace</span><strong>{prospects.length}</strong><div className="stat-foot">Saved and discovered business records</div></div><div className="stat-card"><span>Agent workflow</span><strong>Live</strong><div className="stat-foot">Watch the six-agent Command Center above</div></div><div className="stat-card"><span>Sending safeguard</span><strong>Approval required</strong><div className="stat-foot">Email sends only after approval and your explicit action</div></div><div className="stat-card"><span>Reply handling</span><strong>Review first</strong><div className="stat-foot">Gmail replies are classified for review, never auto-replied</div></div></div>
 
           <div className="dash-grid">
@@ -351,7 +352,7 @@ export default function DashboardClient() {
             <div className="approval-safety">Privacy note: your prospect records and outreach drafts are stored in your account&apos;s private workspace. Add only business contact details you are allowed to use.</div>
           </section>
 
-          <OutreachDraftBuilder prospects={prospects} analysis={analysis} cloudToken={cloudToken} />
+          <OutreachDraftBuilder prospects={prospects} analysis={analysis} cloudToken={cloudToken} refreshKey={draftRefreshKey} />
 
           <section className="panel approvals-panel" id="approvals"><div className="panel-title approval-title"><div><span className="panel-icon amber">✉</span><div><h2>Message approval queue</h2><p>Saved outreach drafts are managed in the workspace above.</p></div></div><span className="count-pill">Approval-first delivery</span></div><div className="empty-queue"><b>Review drafts before outreach.</b><p>Connect Gmail to send an approved email with your explicit click. LinkedIn, WhatsApp and Instagram drafts remain drafts until their authorized delivery integrations are available.</p></div><div className="approval-safety">No messages are silently auto-sent. Replies are synced from LeadHut email threads and kept for review.</div></section>
 
