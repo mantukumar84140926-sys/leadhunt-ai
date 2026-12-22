@@ -5,8 +5,6 @@ import { signOut as googleSignOut } from "next-auth/react";
 import { useEffect, useState } from "react";
 import OutreachDraftBuilder from "./outreach-draft-builder";
 import AgentCommandCenter from "./agent-command-center";
-import BillingUsageCard from "./billing-usage-card";
-import OwnerOperationsPanel from "./owner-operations-panel";
 
 type WebsiteAnalysis = {
   url: string; title: string; description: string; siteName: string;
@@ -299,7 +297,6 @@ export default function DashboardClient() {
             </form>
           </section>
           <AgentCommandCenter cloudToken={cloudToken} website={analysis?.url || ""} profile={{ businessName: analysis?.siteName || "", industry: analysis?.category || "", description: analysis?.description || "" }} onProspectsChanged={async () => { try { const response = await fetch("/api/prospects", { headers: { Authorization: "Bearer " + cloudToken }, cache: "no-store" }); const data = await response.json(); if (response.ok && Array.isArray(data.prospects)) setProspects(data.prospects as Prospect[]); } catch { /* Keep the existing list visible if refresh is temporarily unavailable. */ } }} />
-          <div className="advanced-owner-panels"><BillingUsageCard /><OwnerOperationsPanel /></div>
           <div className="stat-grid"><div className="stat-card"><span>Prospects in workspace</span><strong>{prospects.length}</strong><div className="stat-foot">Saved and discovered business records</div></div><div className="stat-card"><span>Agent workflow</span><strong>Live</strong><div className="stat-foot">Watch the six-agent Command Center above</div></div><div className="stat-card"><span>Sending safeguard</span><strong>Approval required</strong><div className="stat-foot">Email sends only after approval and your explicit action</div></div><div className="stat-card"><span>Reply handling</span><strong>Review first</strong><div className="stat-foot">Gmail replies are classified for review, never auto-replied</div></div></div>
 
           <div className="dash-grid">
