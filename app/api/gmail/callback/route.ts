@@ -74,7 +74,7 @@ export async function GET(request: Request) {
 
     const encrypted = encryptTokens({ ...tokens, obtained_at: Date.now() }, settings.key);
     await sql`insert into workspace_gmail_connections (workspace_id, email, encrypted_tokens, scope, connected_at, updated_at) values (${stateRows[0].workspace_id}, ${profile.email}, ${encrypted}, ${tokens.scope || ""}, now(), now()) on conflict (workspace_id) do update set email=excluded.email, encrypted_tokens=excluded.encrypted_tokens, scope=excluded.scope, connected_at=now(), updated_at=now()`;
-    await sql`insert into agent_events (workspace_id, agent_key, event_type, message, details) values (${stateRows[0].workspace_id}, 'outbound_delivery', 'integration_connected', 'Gmail mailbox connected successfully. Sending remains disabled until the delivery workflow is enabled.', ${JSON.stringify({ email: profile.email, scopes: tokens.scope || "" })}::jsonb)`;
+    await sql`insert into agent_events (workspace_id, agent_key, event_type, message, details) values (${stateRows[0].workspace_id}, 'outbound_delivery', 'integration_connected', 'Gmail mailbox connected. Approved email drafts can be sent only after the user confirms each send.', ${JSON.stringify({ email: profile.email, scopes: tokens.scope || "" })}::jsonb)`;
     return redirect("connected");
   } catch {
     return redirect("connection_failed");
