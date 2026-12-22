@@ -20,12 +20,12 @@ function sameCompanyHost(candidateUrl: string, sourceHost: string) {
   try { const host = new URL(candidateUrl).hostname.toLowerCase().replace(/^www\./, ""); return host === sourceHost || host.endsWith("." + sourceHost); } catch { return false; }
 }
 function findPublicEmail(content: string, companyHost: string) {
-  const matches = content.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || [];
+  const matches = content.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
   return matches.map(value => value.replace(/[.,;:!?)]+$/, "").toLowerCase()).find(value => {
     const [local, domain] = value.split("@");
     return !/^(noreply|no-reply|donotreply|example|test|admin|user)@/.test(value)
-      && !/\\.(png|jpg|jpeg|gif|webp|svg)$/i.test(value)
-      && !/^(company|example|domain|yourdomain|email)\\.(com|net|org|io)$/i.test(domain || "")
+      && !/\.(png|jpg|jpeg|gif|webp|svg)$/i.test(value)
+      && !/^(company|example|domain|yourdomain|email)\.(com|net|org|io)$/i.test(domain || "")
       && Boolean(domain && (domain === companyHost || domain.endsWith("." + companyHost)))
       && Boolean(local && local.length >= 2);
   }) || "";
