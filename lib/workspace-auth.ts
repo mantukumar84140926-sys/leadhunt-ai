@@ -6,7 +6,7 @@ export async function isWorkspaceMember(email: string, workspaceId: string): Pro
   const sql = getSql();
   const rows = await sql`
     select 1
-    from workspace_users
+    from public.workspace_users
     where workspace_id = ${workspaceId}::uuid
       and lower(email) = ${email.trim().toLowerCase()}
     limit 1
