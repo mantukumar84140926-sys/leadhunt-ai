@@ -107,43 +107,50 @@ export default function AgentCommandCenter({ cloudToken, website, profile, onPro
   const latestByAgent = (key: string) => snapshot?.tasks.find(task => task.agent_key === key);
   const formatTime = (value: string) => new Date(value).toLocaleString();
 
+  const steps = [
+    { key: "lead_finder", title: "Finding potential customers", description: "Searching for relevant businesses" },
+    { key: "lead_enrichment", title: "Researching business details", description: "Checking public company and contact information" },
+    { key: "lead_scoring", title: "Prioritizing leads", description: "Scoring fit and available evidence" },
+    { key: "outreach", title: "Preparing outreach drafts", description: "Creating messages for your review" },
+  ];
+  const stepState = (key: string) => {
+    const task = latestByAgent(key);
+    if (!website) return "waiting";
+    if (!task) return key === "lead_finder" ? "running" : "waiting";
+    return task.status;
+  };
   return (
-    <section className="panel" id="agent-command-center">
-      <div className="panel-title"><div><span className="panel-icon purple">✦</span><div><h2>AI Agent Command Center</h2><p>Live task and event records from your Neon workspace. Refreshes every 8 seconds.</p></div></div><span className="step-pill">{snapshot ? "LIVE DATABASE" : "CONNECTING"}</span></div>
-      <div className="buyer-plan-intro">
-        <div><span className="analysis-kicker">RESEARCH WORKFLOW</span><b>{website || "Add your business website above first"}</b><small>LeadHut uses your website to guide global prospect research. Outbound delivery activates when Gmail send permission is connected; reply sync activates when Gmail read permission is connected.</small></div>
+    <section className="simple-workflow-card" id="agent-command-center" aria-live="polite">
+      <div className="simple-workflow-head">
+        <div><span className="eyebrow">AUTOMATIC RESEARCH</span><h2>{busy || snapshot?.tasks.some(task => task.status === "running") ? "LeadHut is working on it" : website ? "Your research progress" : "Ready when you are"}</h2><p>{website ? "You do not need to configure agents. LeadHut handles the research steps below." : "Paste your website above and click Start. The workflow will begin automatically."}</p></div>
+        <span className="simple-live-dot">{snapshot ? "LIVE" : "CONNECTING"}</span>
       </div>
-      <div className="buyer-plan-note"><b>Gmail connection:</b> {gmailStatus?.connected ? "Connected as " + gmailStatus.email + ". Secure OAuth tokens are stored encrypted; approved email drafts can be sent individually." : "Not connected. Connect an authorized Gmail account to enable approved email delivery."} <button type="button" className="btn btn-small btn-outline" onClick={connectGmail} disabled={!cloudToken || gmailBusy || !!gmailStatus?.connected}>{gmailBusy ? "Connecting..." : gmailStatus?.connected ? "Gmail connected" : "Connect Gmail →"}</button></div>
-      <div className="buyer-search-controls">
-        <button type="button" className="btn btn-primary" onClick={runResearch} disabled={!cloudToken || !website || busy}>{busy ? "Agents are working..." : "Run live research workflow →"}</button>
-        <button type="button" className="btn btn-outline" onClick={syncGmailReplies} disabled={!cloudToken || !gmailStatus?.connected || replySyncBusy}>{replySyncBusy ? "Syncing replies..." : "Check Gmail replies now →"}</button><span className="stat-foot">Scheduled reply checks rotate through sent threads every five minutes after the scheduler is deployed. Replies are saved for review only; no automatic response is sent.</span>
-      </div>
-      {message && <p className="buyer-plan-note" role="status">{message}</p>}
-      {error && <p className="buyer-search-error" role="alert">{error}</p>}
-      <div className="buyer-segment-grid">
-        {(snapshot?.agents || [
-          { key: "lead_finder", name: "Lead Finder" },
-          { key: "lead_enrichment", name: "Lead Enrichment" },
-          { key: "lead_scoring", name: "Lead Scoring" },
-          { key: "outreach", name: "Outreach Drafts", availability: "connected" },
-          { key: "outbound_delivery", name: "Outbound Delivery", availability: "not_connected" },
-          { key: "reply_followup", name: "Reply & Follow-up", availability: "not_connected" }
-        ]).map(agent => {
-          const task = latestByAgent(agent.key);
-          return <article className="buyer-segment" key={agent.key}>
-            <span className="buyer-segment-number">{agent.key.replaceAll("_", " ").toUpperCase()}</span>
-            <h3>{agent.name}</h3>
-            <p>{task ? task.status === "completed" ? "Latest task completed" : task.status === "failed" ? "Latest task failed" : task.status : agent.availability === "not_connected" ? "Not connected — no live execution" : "Waiting for a real workflow run"}</p>
-            <small>{task ? "Last run: " + formatTime(task.created_at) : agent.availability === "not_connected" ? "Requires an authorized messaging / inbox integration" : "No task recorded yet"}</small>
-            {task?.error_message && <p className="buyer-search-error">{task.error_message}</p>}
-          </article>;
+      <ol className="simple-step-list">
+        {steps.map((step, index) => {
+          const state = stepState(step.key);
+          const completed = state === "completed";
+          const failed = state === "failed";
+          const running = state === "running" || state === "pending" || state === "queued";
+          return <li key={step.key} className={completed ? "is-complete" : failed ? "is-failed" : running ? "is-running" : "is-waiting"}>
+            <span className="simple-step-number">{completed ? "✓" : index + 1}</span>
+            <span className="simple-step-copy"><b>{step.title}</b><small>{failed ? "This step needs attention. Please retry later." : completed ? "Completed" : running ? "In progress" : step.description}</small></span>
+            <span className="simple-step-status">{completed ? "Done" : failed ? "Issue" : running ? "Working" : "Waiting"}</span>
+          </li>;
         })}
+      </ol>
+      {message && <p className="simple-workflow-message" role="status">{message}</p>}
+      {error && <p className="buyer-search-error" role="alert">{error}</p>}
+      <div className="simple-workflow-foot">
+        <span>{snapshot?.prospects.total ?? 0} potential customers saved</span>
+        <span>{snapshot?.freeUsage ? snapshot.freeUsage.prospects + "/" + (snapshot.freeLimits?.prospects ?? 20) + " monthly leads used" : "Checking workspace usage…"}</span>
       </div>
-      <div className="buyer-plan-note"><b>Free plan this month:</b> {snapshot?.freeUsage ? `${snapshot.freeUsage.prospects}/${snapshot.freeLimits?.prospects ?? 20} prospects · ${snapshot.freeUsage.drafts}/${snapshot.freeLimits?.drafts ?? 10} drafts` : "Loading monthly usage…"} <small>Allowance renews automatically at the start of each calendar month. Editing saved drafts does not use another draft slot.</small></div>
-      <div className="pipeline"><div><span>Saved prospects</span><strong>{snapshot?.prospects.total ?? "—"}</strong></div><div><span>Public contact evidence</span><strong>{snapshot?.prospects.verified ?? "—"}</strong></div><div><span>Agent tasks</span><strong>{snapshot?.tasks.length ?? "—"}</strong></div><div><span>Activity events</span><strong>{snapshot?.events.length ?? "—"}</strong></div><div><span>Avg. lead score</span><strong>{snapshot?.prospects.average_lead_score ?? "—"}/100</strong></div><div><span>Avg. record completeness</span><strong>{snapshot?.prospects.average_completeness ?? "—"}%</strong></div></div>
-      <div className="buyer-live-results"><b>Gmail reply review</b>{snapshot?.replies?.length ? snapshot.replies.map(reply => <article key={reply.id}><b>{reply.sender_email || reply.customer_name} · {reply.status}</b><p>{reply.customer_message}</p><small>Suggested response: {reply.reply_draft}</small><small>{formatTime(reply.created_at)}</small></article>) : <p>No synced replies yet. Connect Gmail and choose Sync Gmail replies to check threads previously sent by LeadHut.</p>}</div>
-      <div className="buyer-live-results"><b>Real activity log</b>{snapshot?.events.length ? snapshot.events.slice(0, 12).map(item => <article key={item.id}><b>{item.agent_key.replaceAll("_", " ")}</b><p>{item.message}</p><small>{item.event_type} · {formatTime(item.created_at)}</small></article>) : <p>No agent events have been recorded yet.</p>}</div>
-      <div className="buyer-plan-note">Important: this workflow does not invent contact details or mark search results verified. Emails remain drafts until you approve them and explicitly choose Send via Gmail. Reply sync reads only threads previously sent by LeadHut, classifies replies for review, and suppresses future email to contacts who opt out. It does not send automatic replies or follow-ups.</div>
+      <details className="simple-optional-settings">
+        <summary>Optional: connect Gmail to send approved messages</summary>
+        <p>{gmailStatus?.connected ? "Gmail connected as " + gmailStatus.email + ". Messages still require your approval and send action." : "Gmail is only needed when you want to send an outreach draft. Lead research does not require it."}</p>
+        <button type="button" className="btn btn-small btn-outline" onClick={connectGmail} disabled={!cloudToken || gmailBusy || !!gmailStatus?.connected}>{gmailBusy ? "Connecting..." : gmailStatus?.connected ? "Gmail connected" : "Connect Gmail"}</button>
+        {gmailStatus?.connected && <button type="button" className="btn btn-small btn-outline" onClick={syncGmailReplies} disabled={replySyncBusy}>{replySyncBusy ? "Checking…" : "Check replies"}</button>}
+      </details>
+      <p className="simple-safety-note">LeadHut prepares research and drafts automatically. It never sends emails or replies without your explicit approval.</p>
     </section>
   );
 }
