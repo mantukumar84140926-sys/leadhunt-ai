@@ -114,6 +114,8 @@ export default function AgentCommandCenter({ cloudToken, website, runId, profile
   const stepState = (key: string) => {
     if (!website) return "waiting";
     if (key === "outbound_delivery" || key === "reply_followup") {
+      const task = latestByAgent(key);
+      if (task && ["running", "failed", "completed"].includes(task.status)) return task.status;
       return snapshot?.agents.find(agent => agent.key === key)?.availability === "connected" ? "ready" : "integration";
     }
     const task = latestByAgent(key);
