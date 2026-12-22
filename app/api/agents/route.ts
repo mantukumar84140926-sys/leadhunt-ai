@@ -223,7 +223,7 @@ export async function POST(request: Request) {
     const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
-      body: JSON.stringify({ query, search_depth: "advanced", max_results: 20, exclude_domains: [source.hostname.toLowerCase().replace(/^www\\./, "")], include_answer: false, include_raw_content: false })
+      body: JSON.stringify({ query, search_depth: "advanced", max_results: 20, exclude_domains: [source.hostname.toLowerCase().replace(/^www\./, "")], include_answer: false, include_raw_content: false })
     }, 20000, async (attempt, reason) => {
       await event(sql, auth.workspaceId, workflowId, finderTask, "lead_finder", "retry_scheduled", "Temporary search issue; retrying live research.", { attempt, reason });
       await sql`update agent_tasks set attempt_count=${attempt}, updated_at=now() where id=${finderTask}::uuid and workspace_id=${auth.workspaceId}`;
