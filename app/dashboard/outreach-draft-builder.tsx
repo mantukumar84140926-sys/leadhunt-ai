@@ -51,7 +51,7 @@ function createMessage(prospect: Prospect, analysis: WebsiteAnalysis, channel: s
   return `${greeting}\n\nI came across ${prospect.company} while researching organisations in this space. I’m reaching out from ${business}, where we focus on ${offer}. Based on the public information available, there may be an opportunity to explore whether this is relevant to your team.${context}\n\nWould you be open to a brief conversation or should I contact someone else on your team?\n\nBest regards,\n${business}`;
 }
 
-export default function OutreachDraftBuilder({ prospects, analysis, cloudToken }: { prospects: Prospect[]; analysis: WebsiteAnalysis | null; cloudToken: string }) {
+export default function OutreachDraftBuilder({ prospects, analysis, cloudToken, refreshKey }: { prospects: Prospect[]; analysis: WebsiteAnalysis | null; cloudToken: string; refreshKey: number }) {
   const [prospectId, setProspectId] = useState("");
   const [channel, setChannel] = useState("Email");
   const [message, setMessage] = useState("");
@@ -111,7 +111,7 @@ export default function OutreachDraftBuilder({ prospects, analysis, cloudToken }
     }
     void loadDrafts();
     return () => { active = false; };
-  }, [cloudToken]);
+  }, [cloudToken, refreshKey]);
 
   useEffect(() => {
     if (!storageReady) return;
