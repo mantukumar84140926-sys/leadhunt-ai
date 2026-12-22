@@ -9,7 +9,7 @@ type Reply = { id: string; customer_name: string; customer_message: string; repl
 type Snapshot = { agents: Agent[]; tasks: Task[]; events: Activity[]; replies: Reply[]; prospects: { total: number; verified: number; average_lead_score: number; average_completeness: number }; freeUsage?: { prospects: number; drafts: number; analyses: number }; freeLimits?: { prospects: number; drafts: number; analyses: number } };
 type GmailStatus = { connected: boolean; email?: string | null };
 
-export default function AgentCommandCenter({ cloudToken, website, profile, onProspectsChanged }: { cloudToken: string; website: string; profile?: { businessName?: string; industry?: string; description?: string }; onProspectsChanged?: () => Promise<void> }) {
+export default function AgentCommandCenter({ cloudToken, website, runId, profile, onProspectsChanged }: { cloudToken: string; website: string; runId: number; profile?: { businessName?: string; industry?: string; description?: string }; onProspectsChanged?: () => Promise<void> }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -88,21 +88,13 @@ export default function AgentCommandCenter({ cloudToken, website, profile, onPro
     } finally { setBusy(false); }
   }, [cloudToken, website, busy, profile, onProspectsChanged, refresh]);
 
-  const autoStartedFor = useRef<string>("");
+  const autoStartedFor = useRef(0);
 
   useEffect(() => {
-    if (!website || !cloudToken || !snapshot || busy || autoStartedFor.current === website) return;
-    let currentHost = "";
-    try { currentHost = new URL(website).hostname.toLowerCase().replace(/^www\\./, ""); } catch { return; }
-    const alreadyResearched = snapshot.tasks.some(task => {
-      if (task.agent_key !== "lead_finder" || !["completed", "running"].includes(task.status) || typeof task.input?.website !== "string") return false;
-      try { return new URL(task.input.website).hostname.toLowerCase().replace(/^www\\./, "") === currentHost; }
-      catch { return false; }
-    });
-    if (alreadyResearched) return;
-    autoStartedFor.current = website;
+    if (!runId || !website || !cloudToken || !snapshot || busy || autoStartedFor.current === runId) return;
+    autoStartedFor.current = runId;
     void runResearch();
-  }, [website, cloudToken, snapshot, busy, runResearch]);
+  }, [runId, website, cloudToken, snapshot, busy, runResearch]);
 
   const latestByAgent = (key: string) => snapshot?.tasks.find(task => task.agent_key === key);
   const formatTime = (value: string) => new Date(value).toLocaleString();
