@@ -142,7 +142,7 @@ export default function AgentCommandCenter({ cloudToken, website, profile, onPro
       {error && <p className="buyer-search-error" role="alert">{error}</p>}
       <div className="simple-workflow-foot">
         <span>{snapshot?.prospects.total ?? 0} potential customers saved</span>
-        <span>{snapshot?.freeUsage ? snapshot.freeUsage.prospects + "/" + (snapshot.freeLimits?.prospects ?? 20) + " monthly leads used" : "Checking workspace usage…"}</span>
+        <span>{typeof latestByAgent("outreach")?.output?.draftsCreated === "number" ? latestByAgent("outreach")?.output?.draftsCreated + " outreach drafts prepared" : "Outreach drafts will appear here after research"}</span>
       </div>
       <details className="simple-optional-settings">
         <summary>Optional: connect Gmail to send approved messages</summary>
