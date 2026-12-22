@@ -100,14 +100,13 @@ export default function AgentCommandCenter({ cloudToken, website, runId, profile
   }, [runId, website, cloudToken, snapshot, busy, runResearch]);
 
   const latestByAgent = (key: string) => snapshot?.tasks.find(task => task.agent_key === key);
-  const formatTime = (value: string) => new Date(value).toLocaleString();
 
   const steps = [
     { key: "lead_finder", title: "Finding potential customers", description: "Searching for relevant businesses" },
     { key: "lead_enrichment", title: "Researching business details", description: "Checking public company and contact information" },
     { key: "lead_scoring", title: "Prioritizing leads", description: "Scoring fit and available evidence" },
     { key: "outreach", title: "Preparing outreach drafts", description: "Creating messages for your review" },
-    { key: "outbound_delivery", title: "Outbound delivery", description: "Connect Gmail to send messages only after your approval", integration: true },
+    { key: "outbound_delivery", title: "Outbound delivery", description: "Connect Gmail to send messages only after your approval" },
     { key: "reply_followup", title: "Reply & follow-up", description: "Connect Gmail to sync replies for your review", integration: true },
   ];
   const outreachDraftCount = latestByAgent("outreach")?.output?.draftsCreated;
