@@ -200,6 +200,12 @@ export async function POST(request: Request) {
   let completed = 0;
   let saved = 0;
   let drafts = 0;
+  let candidatesFound = 0;
+  let duplicatesSkipped = 0;
+  let publicEmailsFound = 0;
+  let publicPhonesFound = 0;
+  let prospectLimitReached = false;
+  let draftLimitReached = false;
   const taskIds: Record<string, string> = {};
 
   try {
@@ -233,6 +239,7 @@ export async function POST(request: Request) {
         return [{ company: title, website: u.origin, sourceUrl: u.toString(), notes: typeof item.content === "string" ? item.content.slice(0, 450) : "", searchScore: typeof item.score === "number" ? item.score : 0 }];
       } catch { return []; }
     });
+    candidatesFound = candidates.length;
     const enrichment = await enrichPublicContacts(candidates, apiKey, async (stage, company, attempt, reason) => {
       await event(sql, auth.workspaceId, workflowId, enrichTask, "lead_enrichment", "retry_scheduled",
         "Temporary contact research issue; retrying " + stage + ".",
@@ -243,6 +250,8 @@ export async function POST(request: Request) {
     const enrichedCount = Array.from(contactEvidence.values()).filter(item => item.status === "enriched").length;
     const emailCount = Array.from(contactEvidence.values()).filter(item => Boolean(item.email)).length;
     const phoneCount = Array.from(contactEvidence.values()).filter(item => Boolean(item.phone)).length;
+    publicEmailsFound = emailCount;
+    publicPhonesFound = phoneCount;
     for (const candidate of candidates) {
       const evidence = contactEvidence.get(normalizedWebsite(candidate.website));
       await event(sql, auth.workspaceId, workflowId, enrichTask, "lead_enrichment", "contact_checked",
@@ -269,8 +278,6 @@ export async function POST(request: Request) {
     const existingProspects = await sql`select id, company, website from prospects where workspace_id=${auth.workspaceId}`;
     const knownCompanies = new Set(existingProspects.map(row => normalizedCompany(String(row.company || ""))).filter(Boolean));
     const knownWebsites = new Set(existingProspects.map(row => normalizedWebsite(String(row.website || ""))).filter(Boolean));
-    let duplicatesSkipped = 0;
-    let prospectLimitReached = false;
     for (const item of scored) {
       const companyKey = normalizedCompany(item.company);
       const websiteKey = normalizedWebsite(item.website);
@@ -315,6 +322,7 @@ export async function POST(request: Request) {
     for (const item of savedRows) {
       const allowed = await reserveFreeUsage(sql, auth.workspaceId, "drafts", 10);
       if (!allowed) {
+        draftLimitReached = true;
         await event(sql, auth.workspaceId, workflowId, outreachTask, "outreach", "free_limit_reached", "Free plan monthly draft limit reached; remaining drafts were not created.", { monthlyLimit: 10 });
         break;
       }
@@ -330,7 +338,7 @@ export async function POST(request: Request) {
     await finishTask(sql, auth.workspaceId, workflowId, outreachTask, "outreach", { draftsCreated: drafts, delivery: "not_sent" }, `Created ${drafts} email drafts for review. No messages were sent.`);
     completed++;
     await sql`insert into agent_events (workspace_id, workflow_id, agent_key, event_type, message, details) values (${auth.workspaceId}, ${workflowId}::uuid, 'orchestrator', 'workflow_completed', 'Research workflow completed. Sending and reply automation are not connected.', ${JSON.stringify({ completedAgents: completed, savedProspects: saved, draftsCreated: drafts, pendingIntegrations: ["authorized outbound email", "inbox reply sync"] })}::jsonb)`;
-    return NextResponse.json({ ok: true, workflowId, completedAgents: completed, savedProspects: saved, draftsCreated: drafts, message: "Research completed. Review unverified prospects and drafts before use; nothing was sent." });
+    return NextResponse.json({ ok: true, workflowId, completedAgents: completed, candidatesFound, savedProspects: saved, duplicatesSkipped, publicEmailsFound, publicPhonesFound, draftsCreated: drafts, prospectLimitReached, draftLimitReached, message: "Research completed. Review unverified prospects and drafts before use; nothing was sent." });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Agent workflow failed.";
     for (const [agent, taskId] of Object.entries(taskIds)) {
