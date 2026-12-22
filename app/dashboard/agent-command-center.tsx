@@ -79,7 +79,10 @@ export default function AgentCommandCenter({ cloudToken, website, runId, profile
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "The agent workflow failed.");
-      setMessage(data.message + " Added " + data.savedProspects + " prospects and " + data.draftsCreated + " drafts.");
+      const summary = typeof data.candidatesFound === "number"
+        ? " Found " + data.candidatesFound + " candidates, saved " + data.savedProspects + ", skipped " + data.duplicatesSkipped + " duplicates, and prepared " + data.draftsCreated + " drafts."
+        : " Added " + data.savedProspects + " prospects and " + data.draftsCreated + " drafts.";
+      setMessage(data.message + summary + (data.prospectLimitReached || data.draftLimitReached ? " Your current plan limit was reached." : ""));
       await onProspectsChanged?.();
       await refresh();
     } catch (err) {
