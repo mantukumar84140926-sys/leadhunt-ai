@@ -63,8 +63,8 @@ async function enrichPublicContacts(candidates: Array<{ company: string; website
     const host = normalizedWebsite(candidate.website), homepage = candidate.website;
     try {
       const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ api_key: apiKey, query: "site:" + host + " (contact OR about OR sales OR support) public business email phone", search_depth: "basic", max_results: 4, include_answer: false, include_raw_content: false })
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+        body: JSON.stringify({ query: "site:" + host + " (contact OR about OR sales OR support) public business email phone", search_depth: "basic", max_results: 4, include_answer: false, include_raw_content: false })
       }, 12000, async (attempt, reason) => onRetry?.("contact_page_search", candidate.company, attempt, reason));
       if (!response.ok) return { host, urls: [homepage] };
       const data = await response.json() as { results?: Array<{ url?: unknown }> };
@@ -214,8 +214,8 @@ export async function POST(request: Request) {
     const query = `companies that may need ${profile.industry || "the products or services"} offered by ${profile.businessName || source.hostname}. ${profile.description} Find potential business customers, buyers, distributors, and strategic partners. Official company websites preferred.`.trim();
     const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ api_key: apiKey, query, search_depth: "advanced", max_results: 10, include_answer: false, include_raw_content: false })
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+      body: JSON.stringify({ query, search_depth: "advanced", max_results: 10, include_answer: false, include_raw_content: false })
     }, 20000, async (attempt, reason) => {
       await event(sql, auth.workspaceId, workflowId, finderTask, "lead_finder", "retry_scheduled", "Temporary search issue; retrying live research.", { attempt, reason });
       await sql`update agent_tasks set attempt_count=${attempt}, updated_at=now() where id=${finderTask}::uuid and workspace_id=${auth.workspaceId}`;
