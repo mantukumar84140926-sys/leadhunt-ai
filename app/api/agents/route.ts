@@ -191,7 +191,7 @@ export async function POST(request: Request) {
   if ("response" in auth) return auth.response;
   const apiKey = process.env.TAVILY_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "Live discovery requires TAVILY_API_KEY in the hosting environment." }, { status: 503 });
-  let body: { website?: unknown; profile?: { businessName?: unknown; industry?: unknown; description?: unknown; keywords?: unknown } };
+  let body: { website?: unknown; profile?: { businessName?: unknown; pageTitle?: unknown; industry?: unknown; description?: unknown; keywords?: unknown } };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
   if (typeof body.website !== "string" || body.website.length > 500) return NextResponse.json({ error: "Enter the business website first." }, { status: 400 });
   let source: URL;
@@ -199,6 +199,7 @@ export async function POST(request: Request) {
   if (source.protocol !== "https:" || !source.hostname.includes(".") || source.username || source.password) return NextResponse.json({ error: "Use a public HTTPS business website." }, { status: 400 });
   const profile = {
     businessName: typeof body.profile?.businessName === "string" ? body.profile.businessName.trim().slice(0, 120) : "",
+    pageTitle: typeof body.profile?.pageTitle === "string" ? body.profile.pageTitle.trim().slice(0, 180) : "",
     industry: typeof body.profile?.industry === "string" ? body.profile.industry.trim().slice(0, 120) : "",
     description: typeof body.profile?.description === "string" ? body.profile.description.trim().slice(0, 400) : "",
     keywords: Array.isArray(body.profile?.keywords) ? body.profile.keywords.filter((value): value is string => typeof value === "string").map(value => value.trim().slice(0, 60)).filter(Boolean).slice(0, 10) : [],
@@ -219,7 +220,7 @@ export async function POST(request: Request) {
   try {
     const finderTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_finder", { website: source.toString(), profile });
     taskIds.lead_finder = finderTask;
-    const query = `Find real companies that are likely customers of ${profile.businessName || source.hostname}. What this business offers: ${profile.description}. Industry: ${profile.industry}. Relevant offering terms: ${profile.keywords.join(", ")}. Identify organizations with a clear business need for this offering; return the company official website, not articles or directory profiles. Exclude the source business itself, its brand name, and pages that only mention the source business. ${/directory|listing|marketplace/i.test(profile.description + " " + profile.keywords.join(" ")) ? "Prioritize vendors, software publishers and product companies that could benefit from being listed or discovered." : "Prioritize likely buyers and decision-making organizations."}`.trim();
+    const query = `Find real companies that are likely customers of ${profile.businessName || source.hostname}. What this business offers: ${profile.description}. Industry: ${profile.industry}. Relevant offering terms: ${profile.keywords.join(", ")}. Identify organizations with a clear business need for this offering; return the company official website, not articles or directory profiles. Exclude the source business itself, its brand name, and pages that only mention the source business. ${/directory|listing|marketplace|prompt librar|ai tools/i.test(profile.pageTitle + " " + profile.businessName + " " + profile.description + " " + profile.keywords.join(" ")) ? "This business is a software or AI tools directory / prompt library. Prioritize independent software vendors, AI product publishers and tool creators who may want distribution, visibility or listings. Do not return directories, review pages or articles." : "Prioritize likely buyers and decision-making organizations."}`.trim();
     const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
