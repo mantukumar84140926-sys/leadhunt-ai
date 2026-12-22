@@ -104,11 +104,16 @@ export default function AgentCommandCenter({ cloudToken, website, runId, profile
     { key: "lead_enrichment", title: "Researching business details", description: "Checking public company and contact information" },
     { key: "lead_scoring", title: "Prioritizing leads", description: "Scoring fit and available evidence" },
     { key: "outreach", title: "Preparing outreach drafts", description: "Creating messages for your review" },
+    { key: "outbound_delivery", title: "Outbound delivery", description: "Connect Gmail to send messages only after your approval", integration: true },
+    { key: "reply_followup", title: "Reply & follow-up", description: "Connect Gmail to sync replies for your review", integration: true },
   ];
   const outreachDraftCount = latestByAgent("outreach")?.output?.draftsCreated;
   const stepState = (key: string) => {
-    const task = latestByAgent(key);
     if (!website) return "waiting";
+    if (key === "outbound_delivery" || key === "reply_followup") {
+      return snapshot?.agents.find(agent => agent.key === key)?.availability === "connected" ? "ready" : "integration";
+    }
+    const task = latestByAgent(key);
     if (!task) return key === "lead_finder" ? "running" : "waiting";
     return task.status;
   };
@@ -124,10 +129,12 @@ export default function AgentCommandCenter({ cloudToken, website, runId, profile
           const completed = state === "completed";
           const failed = state === "failed";
           const running = state === "running" || state === "pending" || state === "queued";
+          const integrationNeeded = state === "integration";
+          const integrationReady = state === "ready";
           return <li key={step.key} className={completed ? "is-complete" : failed ? "is-failed" : running ? "is-running" : "is-waiting"}>
             <span className="simple-step-number">{completed ? "✓" : index + 1}</span>
-            <span className="simple-step-copy"><b>{step.title}</b><small>{failed ? "This step needs attention. Please retry later." : completed ? "Completed" : running ? "In progress" : step.description}</small></span>
-            <span className="simple-step-status">{completed ? "Done" : failed ? "Issue" : running ? "Working" : "Waiting"}</span>
+            <span className="simple-step-copy"><b>{step.title}</b><small>{failed ? "This step needs attention. Please retry later." : completed ? "Completed" : integrationNeeded || integrationReady ? step.description : running ? "In progress" : step.description}</small></span>
+            <span className="simple-step-status">{completed ? "Done" : failed ? "Issue" : running ? "Working" : integrationNeeded ? "Gmail needed" : integrationReady ? "Ready after approval" : "Waiting"}</span>
           </li>;
         })}
       </ol>
