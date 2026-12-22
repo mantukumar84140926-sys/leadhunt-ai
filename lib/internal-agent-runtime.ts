@@ -420,7 +420,7 @@ export async function executeCeoOrchestrator(workspaceId: string) {
       group by agent_key order by total desc, agent_key`,
     sql`select (
         (select count(*) from internal_agent_runs
-          where workspace_id = ${workspaceId}::uuid and status = 'pending_approval')
+          where workspace_id = ${workspaceId}::uuid and status = 'needs_approval')
         +
         (select count(*) from agent_tasks
           where workspace_id = ${workspaceId}::uuid and status = 'pending_approval')
