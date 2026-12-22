@@ -28,7 +28,7 @@ function isPrivateAddress(address: string) {
 async function isPublicCandidateUrl(value: string) {
   try {
     const url = new URL(value);
-    const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
     if (!["http:", "https:"].includes(url.protocol) || (url.port && !["80", "443"].includes(url.port))
       || url.username || url.password || !host.includes(".")
       || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")
