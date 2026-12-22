@@ -10,7 +10,7 @@ const noStore = { "Cache-Control": "no-store, max-age=0" };
 
 function isAuthorized(request: Request) {
   const expected = process.env.LEADHUT_CRON_SECRET;
-  const supplied = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+  const supplied = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   return Boolean(expected && supplied && supplied.length === expected.length && supplied === expected);
 }
 
