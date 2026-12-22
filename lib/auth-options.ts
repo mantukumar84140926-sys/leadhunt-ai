@@ -15,19 +15,19 @@ async function ensureWorkspace(email: string) {
     ),
     existing as (
       select wu.workspace_id
-      from workspace_users wu, email_lock
+      from public.workspace_users wu, email_lock
       where lower(wu.email) = ${normalizedEmail}
       limit 1
     ),
     new_workspace as (
-      insert into workspaces (name)
+      insert into public.workspaces (name)
       select ${displayName}
       from email_lock
       where not exists (select 1 from existing)
       returning id
     ),
     new_user as (
-      insert into workspace_users (workspace_id, email, password_hash)
+      insert into public.workspace_users (workspace_id, email, password_hash)
       select id, ${normalizedEmail}, ${"google-oauth$" + randomBytes(32).toString("hex")}
       from new_workspace
       on conflict do nothing
@@ -62,7 +62,32 @@ export const authOptions: NextAuthOptions = {
       return Boolean(user.email && googleProfile?.email_verified === true);
     },
     async jwt({ token, user }) {
-      if (user?.email) token.workspaceId = await ensureWorkspace(user.email);
+      if (user?.email) {
+        try {
+          token.workspaceId = await ensureWorkspace(user.email);
+        } catch (error) {
+          // Keep logs useful without exposing the user's email, OAuth tokens, or SQL values.
+          const diagnosticSql = getSql();
+          const [dbInfo] = await diagnosticSql`
+            select current_database() as database_name,
+              current_schema() as schema_name,
+              current_setting('search_path') as search_path,
+              (to_regclass('public.workspace_users') is not null) as has_workspace_users,
+              (to_regclass('public.workspaces') is not null) as has_workspaces
+          `;
+          const err = error as { name?: string; code?: string };
+          console.error("[auth] workspace initialization failed", {
+            errorName: err?.name ?? "UnknownError",
+            errorCode: err?.code ?? "unknown",
+            database: dbInfo?.database_name,
+            schema: dbInfo?.schema_name,
+            searchPath: dbInfo?.search_path,
+            hasWorkspaceUsers: dbInfo?.has_workspace_users,
+            hasWorkspaces: dbInfo?.has_workspaces,
+          });
+          throw error;
+        }
+      }
       return token;
     },
     async session({ session, token }) {
