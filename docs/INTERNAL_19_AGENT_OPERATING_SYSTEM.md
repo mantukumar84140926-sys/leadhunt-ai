@@ -4,7 +4,7 @@ Status: owner-only internal execution runtime is implemented for all twelve busi
 
 ## Agent structure
 
-- **1 Master Agent — Master CEO Orchestrator:** assigns priorities, coordinates the 6 customer agents and 12 internal agents, monitors health and prepares owner reports.
+- **1 Master Agent — Master CEO Orchestrator:** reads run health, failures and pending approvals for the 12 internal agents and prepares owner reports. The current endpoint is read-only; it does not yet dispatch or reprioritize agents.
 - **6 Customer-Facing Agents:** the existing customer workflow remains unchanged. The six roles are Lead Finder, Lead Enrichment, Lead Scoring, Outreach Drafts, Outbound Delivery, and Reply & Follow-up. These work only inside each customer's private workspace.
 - **12 Internal Business Agents:** operate LeadHut AI itself. They do not run customer campaigns or access customer lead data.
 
@@ -44,9 +44,9 @@ Status: owner-only internal execution runtime is implemented for all twelve busi
 
 ## Current implementation status
 
-- This branch adds the owner-only internal agent catalog, isolated run/event storage, admin dashboard/API and a read-only Master SEO audit endpoint.
-- The Master CEO Orchestrator is catalogued as the coordinator; it does not yet have a live orchestration runtime.
-- Only the Master SEO read-only audit is executable in this phase. The other eleven internal business agents are catalogued but not yet connected to live tools or schedules.
+- This branch adds the owner-only internal agent catalog, isolated run/event storage, a five-minute scheduler and a read-only Master CEO operations report.
+- All twelve internal agent keys have bounded server-side execution routines. These currently produce read-only audits, aggregate metrics, plans, calendars, FAQ drafts and readiness reports; they are not autonomous third-party integrations.
+- The Master CEO endpoint summarizes the 12 agents but does not dispatch them. The scheduler rotates one due internal agent per invocation, with a 55-minute per-agent interval.
 - The audit requires migration 009 plus `LEADHUT_ADMIN_EMAIL` and `LEADHUT_CANONICAL_URL`. The owner email is configured for this feature branch's Preview environment only.
 - Search Console credentials are not connected. The audit does not publish changes, submit indexing requests, alter robots/canonical settings, send messages or spend money.
 - Production database migration and production deployment have not been performed.
