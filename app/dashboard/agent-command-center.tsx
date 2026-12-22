@@ -9,7 +9,7 @@ type Reply = { id: string; customer_name: string; customer_message: string; repl
 type Snapshot = { agents: Agent[]; tasks: Task[]; events: Activity[]; replies: Reply[]; prospects: { total: number; verified: number; average_lead_score: number; average_completeness: number }; freeUsage?: { prospects: number; drafts: number; analyses: number }; freeLimits?: { prospects: number; drafts: number; analyses: number } };
 type GmailStatus = { connected: boolean; email?: string | null };
 
-export default function AgentCommandCenter({ cloudToken, website, runId, profile, onProspectsChanged }: { cloudToken: string; website: string; runId: number; profile?: { businessName?: string; industry?: string; description?: string }; onProspectsChanged?: () => Promise<void> }) {
+export default function AgentCommandCenter({ cloudToken, website, runId, profile, onProspectsChanged }: { cloudToken: string; website: string; runId: number; profile?: { businessName?: string; industry?: string; description?: string; keywords?: string[] }; onProspectsChanged?: () => Promise<void> }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
