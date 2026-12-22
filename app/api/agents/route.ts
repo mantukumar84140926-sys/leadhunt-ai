@@ -240,13 +240,13 @@ export async function POST(request: Request) {
       if (typeof item.url !== "string" || typeof item.title !== "string") return [];
       try {
         const u = new URL(item.url);
-        const host = u.hostname.toLowerCase().replace(/^www\\./, "");
-        const sourceHost = source.hostname.toLowerCase().replace(/^www\\./, "");
+        const host = u.hostname.toLowerCase().replace(/^www\./, "");
+        const sourceHost = source.hostname.toLowerCase().replace(/^www\./, "");
         if (!["http:", "https:"].includes(u.protocol) || !host.includes(".") || host === sourceHost || host.endsWith("." + sourceHost)) return [];
-        if (/linkedin\\.com|facebook\\.com|instagram\\.com|youtube\\.com|wikipedia\\.org|google\\.|tavily\\.com|apis\\.io|crunchbase\\.com|producthunt\\.com|g2\\.com|capterra\\.com|trustpilot\\.com|medium\\.com|substack\\.com/i.test(host)) return [];
-        const title = item.title.replace(/\\s+[|–-]\\s+.*$/, "").trim().slice(0, 100);
+        if (/linkedin\.com|facebook\.com|instagram\.com|youtube\.com|wikipedia\.org|google\.|tavily\.com|apis\.io|crunchbase\.com|producthunt\.com|g2\.com|capterra\.com|trustpilot\.com|medium\.com|substack\.com/i.test(host)) return [];
+        const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 100);
         if (title.length < 3 || /^(home|homepage|about( us)?|contact( us)?|meet the team|our team|team|use cases?|case studies|pricing|docs?|documentation|api|blog|news|careers|solutions?)$/i.test(title)) return [];
-        const sourceBrand = (profile.businessName || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\\s+/).filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology"].includes(word));
+        const sourceBrand = (profile.businessName || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology"].includes(word));
         if (sourceBrand.some(word => title.toLowerCase().includes(word) || (typeof item.content === "string" && item.content.toLowerCase().includes(word)))) return [];
         return [{ company: title, website: u.origin, sourceUrl: u.toString(), notes: typeof item.content === "string" ? item.content.slice(0, 450) : "", searchScore: typeof item.score === "number" ? item.score : 0 }];
       } catch { return []; }
