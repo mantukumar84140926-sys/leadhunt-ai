@@ -113,6 +113,7 @@ export default function AgentCommandCenter({ cloudToken, website, profile, onPro
     { key: "lead_scoring", title: "Prioritizing leads", description: "Scoring fit and available evidence" },
     { key: "outreach", title: "Preparing outreach drafts", description: "Creating messages for your review" },
   ];
+  const outreachDraftCount = latestByAgent("outreach")?.output?.draftsCreated;
   const stepState = (key: string) => {
     const task = latestByAgent(key);
     if (!website) return "waiting";
@@ -142,7 +143,7 @@ export default function AgentCommandCenter({ cloudToken, website, profile, onPro
       {error && <p className="buyer-search-error" role="alert">{error}</p>}
       <div className="simple-workflow-foot">
         <span>{snapshot?.prospects.total ?? 0} potential customers saved</span>
-        <span>{typeof latestByAgent("outreach")?.output?.draftsCreated === "number" ? latestByAgent("outreach")?.output?.draftsCreated + " outreach drafts prepared" : "Outreach drafts will appear here after research"}</span>
+        <span>{typeof outreachDraftCount === "number" ? outreachDraftCount + " outreach drafts prepared" : "Outreach drafts will appear here after research"}</span>
       </div>
       <details className="simple-optional-settings">
         <summary>Optional: connect Gmail to send approved messages</summary>
