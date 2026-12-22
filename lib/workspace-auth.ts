@@ -2,7 +2,7 @@ import { getToken } from "next-auth/jwt";
 import { getSql } from "@/lib/db";
 
 export async function isWorkspaceMember(email: string, workspaceId: string): Promise<boolean> {
-  if (!email || !workspaceId || !process.env.DATABASE_URL) return false;
+  if (!email || !workspaceId || !(process.env.LEADHUT_DATABASE_URL || process.env.DATABASE_URL)) return false;
   const sql = getSql();
   const rows = await sql`
     select 1
