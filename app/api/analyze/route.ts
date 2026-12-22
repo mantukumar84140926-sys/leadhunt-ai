@@ -6,7 +6,7 @@ import { getWorkspaceId, isSameOrigin } from "@/lib/workspace-auth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const MAX_BYTES = 1_000_000;
-const STOP_WORDS = new Set("about after again also among been being between both could each from have into just more most other over such than that their them then there these they this through under very what when where which while with your you our are for the and www com http https home page welcome".split(" "));
+const STOP_WORDS = new Set("about after again also among been being between both could each from have into just more most other over such than that their them then there these they this through under very what when where which while with your you our are for the and www com http https home page welcome explore find right people business businesses platform platforms product products tool tools prompt prompts ready use using users user company companies solution solutions services can not get make build helps help best new real team meet case cases study studies blog news read learn discover official contact pricing docs documentation api".split(" "));
 
 function isPrivateAddress(address: string) {
   const value = address.toLowerCase();
@@ -96,19 +96,19 @@ function metaContent(html: string, key: string) {
 
 function classify(text: string) {
   const lower = text.toLowerCase();
+  if (/(ai tools?|artificial intelligence|ai-powered|prompt librar|prompt directory|software directory|tools directory)/i.test(lower)) return "Software / Technology";
   const groups: Array<[string, string[]]> = [
-    ["E-commerce / Retail", ["shop", "store", "product", "cart", "retail", "catalog"]],
-    ["Software / Technology", ["software", "platform", "saas", "api", "technology", "cloud"]],
+    ["Software / Technology", ["software", "platform", "saas", "api", "technology", "cloud", "automation", "developer"]],
     ["Professional Services", ["consult", "agency", "services", "solutions", "professional"]],
     ["Manufacturing / Wholesale", ["manufactur", "factory", "wholesale", "supplier", "industrial"]],
     ["Education", ["course", "school", "learn", "education", "training"]],
     ["Healthcare", ["health", "clinic", "medical", "wellness", "patient"]],
     ["Food / Hospitality", ["restaurant", "food", "hotel", "cafe", "hospitality"]],
+    ["E-commerce / Retail", ["shop", "store", "cart", "retail", "catalog", "online shopping"]],
   ];
   const found = groups.find(([, words]) => words.some((word) => lower.includes(word)));
   return found?.[0] || "General business";
 }
-
 function extractKeywords(text: string) {
   const counts = new Map<string, number>();
   for (const word of text.toLowerCase().match(/[a-z][a-z0-9-]{2,}/g) || []) {
@@ -178,7 +178,7 @@ export async function POST(request: Request) {
     const visible = html.replace(/<(script|style|noscript|svg|template)[^>]*>[\s\S]*?<\/\1>/gi, " ").replace(/<!--([\s\S]*?)-->/g, " ").replace(/<[^>]+>/g, " ");
     const plainText = decodeText(visible);
     if (!title && !description && !headings.length && plainText.length < 80) throw new Error("We could not find enough readable business information on this page.");
-    const keywords = extractKeywords([title, description, headings.join(" "), plainText.slice(0, 12000)].join(" "));
+    const keywords = extractKeywords([title, description, headings.join(" ")].join(" "));
     const analysis = {
       url: current.toString(), title, description, siteName, headings, keywords,
       wordCount: plainText ? plainText.split(/\s+/).filter(Boolean).length : 0,
