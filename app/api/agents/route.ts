@@ -337,7 +337,7 @@ export async function POST(request: Request) {
     }
     await finishTask(sql, auth.workspaceId, workflowId, outreachTask, "outreach", { draftsCreated: drafts, delivery: "not_sent" }, `Created ${drafts} email drafts for review. No messages were sent.`);
     completed++;
-    await sql`insert into agent_events (workspace_id, workflow_id, agent_key, event_type, message, details) values (${auth.workspaceId}, ${workflowId}::uuid, 'orchestrator', 'workflow_completed', 'Research workflow completed. Sending and reply automation are not connected.', ${JSON.stringify({ completedAgents: completed, savedProspects: saved, draftsCreated: drafts, pendingIntegrations: ["authorized outbound email", "inbox reply sync"] })}::jsonb)`;
+    await sql`insert into agent_events (workspace_id, workflow_id, agent_key, event_type, message, details) values (${auth.workspaceId}, ${workflowId}::uuid, 'orchestrator', 'workflow_completed', 'Research workflow completed. Gmail is required for outbound delivery and reply sync; every email send requires explicit approval.', ${JSON.stringify({ completedAgents: completed, savedProspects: saved, draftsCreated: drafts, pendingIntegrations: ["authorized outbound email", "inbox reply sync"] })}::jsonb)`;
     return NextResponse.json({ ok: true, workflowId, completedAgents: completed, candidatesFound, savedProspects: saved, duplicatesSkipped, publicEmailsFound, publicPhonesFound, draftsCreated: drafts, prospectLimitReached, draftLimitReached, message: "Research completed. Review unverified prospects and drafts before use; nothing was sent." });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Agent workflow failed.";
