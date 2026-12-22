@@ -309,9 +309,10 @@ export default function OutreachDraftBuilder({ prospects, analysis, cloudToken, 
   return (
     <section className="panel outreach-builder-panel" id="draft-builder">
       <div className="panel-title">
-        <div><span className="panel-icon amber">✉</span><div><h2>Personalized outreach drafts</h2><p>Prepare editable messages for a prospect you have researched.</p></div></div>
-        <span className="step-pill">{saved.length} / 10 SAVED</span>
+        <div><span className="panel-icon amber">✉</span><div><h2>Outreach drafts &amp; approvals</h2><p>Review and edit messages LeadHut prepared from your research. Nothing is sent automatically.</p></div></div>
+        <span className="step-pill">{saved.length} DRAFTS</span>
       </div>
+      {saved.length === 0 && <div className="empty-queue"><b>No outreach drafts yet.</b><p>After LeadHut finishes researching your website, its saved drafts will appear here. You can also prepare an additional draft below.</p></div>}
       <div className="outreach-form-grid">
         <label>Researched prospect
           <select value={prospectId} onChange={(event) => setProspectId(event.target.value)}>
@@ -337,12 +338,13 @@ export default function OutreachDraftBuilder({ prospects, analysis, cloudToken, 
       <p className="outreach-notice" role="status">{notice}</p>
       {saved.length > 0 && <div className="saved-outreach-list">
         <div className="saved-outreach-toolbar"><h3>Saved drafts</h3><button type="button" className="btn btn-small btn-outline" onClick={exportDrafts}>Export drafts CSV</button></div>
-        {saved.map((draft) => <article className="saved-outreach-item" key={draft.id}>
+        {saved.map((draft) => { const draftProspect = prospects.find((item) => item.id === draft.prospectId); const hasRecipient = draft.channel !== "Email" || Boolean(draftProspect?.email?.trim()); return <article className="saved-outreach-item" key={draft.id}>
           <div className="saved-outreach-head"><b>{draft.company}</b><span>{draft.channel}</span><span className={draft.status === "Approved" ? "draft-status approved" : "draft-status"}>{draft.status}</span></div>
+          {draft.channel === "Email" && <small className="draft-recipient">{draftProspect?.email ? "To: " + draftProspect.email : "No public email found — verify a recipient before sending."}</small>}
           {draft.subject && <b className="saved-outreach-subject">{draft.subject}</b>}
           <p>{draft.message}</p>
-          <div className="outreach-actions">{draft.status !== "Sent" && <button type="button" className="btn btn-small btn-outline" onClick={() => editDraft(draft)}>Edit</button>}<button type="button" className="btn btn-small btn-outline" onClick={() => copyMessage(draft.message)}>Copy</button>{draft.status === "Needs review" && <button type="button" className="btn btn-small btn-approve" onClick={() => approve(draft.id)}>Mark approved</button>}{draft.status === "Approved" && draft.channel === "Email" && <button type="button" className="btn btn-small btn-primary" onClick={() => sendApprovedDraft(draft)} disabled={!!sendingDraftId}>{sendingDraftId === draft.id ? "Sending..." : "Send via Gmail"}</button>}{draft.status !== "Sent" && <button type="button" className="btn btn-small btn-outline" onClick={() => deleteDraft(draft.id)}>Delete</button>}</div>{draft.status === "Sent" && <small>Sent via Gmail {draft.sentAt ? "· " + new Date(draft.sentAt).toLocaleString() : ""}</small>}
-        </article>)}
+          <div className="outreach-actions">{draft.status !== "Sent" && <button type="button" className="btn btn-small btn-outline" onClick={() => editDraft(draft)}>Edit</button>}<button type="button" className="btn btn-small btn-outline" onClick={() => copyMessage(draft.message)}>Copy</button>{draft.status === "Needs review" && <button type="button" className="btn btn-small btn-approve" onClick={() => approve(draft.id)}>Mark approved</button>}{draft.status === "Approved" && draft.channel === "Email" && <button type="button" className="btn btn-small btn-primary" onClick={() => sendApprovedDraft(draft)} disabled={!!sendingDraftId || !hasRecipient} title={!hasRecipient ? "Add or verify a recipient email before sending." : undefined}>{sendingDraftId === draft.id ? "Sending..." : "Send via Gmail"}</button>}{draft.status !== "Sent" && <button type="button" className="btn btn-small btn-outline" onClick={() => deleteDraft(draft.id)}>Delete</button>}</div>{draft.status === "Sent" && <small>Sent via Gmail {draft.sentAt ? "· " + new Date(draft.sentAt).toLocaleString() : ""}</small>}
+        </article>; })}
       </div>}
       <div className="approval-safety">Storage: drafts sync to your token-protected Neon workspace when cloud sync is connected; a browser copy is also retained. “Mark approved” does not send anything. Only the separate Send via Gmail action sends an approved email after a confirmation prompt. WhatsApp and Instagram outreach must follow opt-in and platform rules; LinkedIn outreach must follow LinkedIn terms. Verify every claim and recipient before use.</div>
     </section>
