@@ -184,7 +184,7 @@ export async function POST(request: Request) {
   if ("response" in auth) return auth.response;
   const apiKey = process.env.TAVILY_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "Live discovery requires TAVILY_API_KEY in the hosting environment." }, { status: 503 });
-  let body: { website?: unknown; profile?: { businessName?: unknown; industry?: unknown; description?: unknown } };
+  let body: { website?: unknown; profile?: { businessName?: unknown; industry?: unknown; description?: unknown; keywords?: unknown } };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
   if (typeof body.website !== "string" || body.website.length > 500) return NextResponse.json({ error: "Enter the business website first." }, { status: 400 });
   let source: URL;
@@ -194,6 +194,7 @@ export async function POST(request: Request) {
     businessName: typeof body.profile?.businessName === "string" ? body.profile.businessName.trim().slice(0, 120) : "",
     industry: typeof body.profile?.industry === "string" ? body.profile.industry.trim().slice(0, 120) : "",
     description: typeof body.profile?.description === "string" ? body.profile.description.trim().slice(0, 400) : "",
+    keywords: Array.isArray(body.profile?.keywords) ? body.profile.keywords.filter((value): value is string => typeof value === "string").map(value => value.trim().slice(0, 60)).filter(Boolean).slice(0, 10) : [],
   };
   const workflowId = randomUUID();
   const sql = getSql();
@@ -211,7 +212,7 @@ export async function POST(request: Request) {
   try {
     const finderTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_finder", { website: source.toString(), profile });
     taskIds.lead_finder = finderTask;
-    const query = `companies that may need ${profile.industry || "the products or services"} offered by ${profile.businessName || source.hostname}. ${profile.description} Find potential business customers, buyers, distributors, and strategic partners. Official company websites preferred.`.trim();
+    const query = `Find companies that may need ${profile.industry || "the products or services"} offered by ${profile.businessName || source.hostname}. ${profile.description} Relevant business terms: ${profile.keywords.join(", ")}. Find potential business customers, buyers, distributors, and strategic partners. Prefer official company websites.`.trim();
     const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
