@@ -19,9 +19,16 @@ type PublicContactEvidence = {
 function sameCompanyHost(candidateUrl: string, sourceHost: string) {
   try { const host = new URL(candidateUrl).hostname.toLowerCase().replace(/^www\./, ""); return host === sourceHost || host.endsWith("." + sourceHost); } catch { return false; }
 }
-function findPublicEmail(content: string) {
-  const matches = content.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
-  return matches.map(value => value.replace(/[.,;:!?)]+$/, "").toLowerCase()).find(value => !/^(noreply|no-reply|donotreply|example|test)@/.test(value) && !/\.(png|jpg|jpeg|gif|webp|svg)$/i.test(value)) || "";
+function findPublicEmail(content: string, companyHost: string) {
+  const matches = content.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || [];
+  return matches.map(value => value.replace(/[.,;:!?)]+$/, "").toLowerCase()).find(value => {
+    const [local, domain] = value.split("@");
+    return !/^(noreply|no-reply|donotreply|example|test|admin|user)@/.test(value)
+      && !/\\.(png|jpg|jpeg|gif|webp|svg)$/i.test(value)
+      && !/^(company|example|domain|yourdomain|email)\\.(com|net|org|io)$/i.test(domain || "")
+      && Boolean(domain && (domain === companyHost || domain.endsWith("." + companyHost)))
+      && Boolean(local && local.length >= 2);
+  }) || "";
 }
 function findPublicPhone(content: string) {
   const matches = content.match(/(?:\+?\d[\d\s().-]{7,}\d)/g) || [];
@@ -96,7 +103,7 @@ async function enrichPublicContacts(candidates: Array<{ company: string; website
     let email = "", phone = "", emailSourceUrl = "", contactSourceUrl = "";
     const sources: PublicContactEvidence["sources"] = [];
     for (const page of pages) {
-      const pageEmail = findPublicEmail(page.content), pagePhone = findPublicPhone(page.content);
+      const pageEmail = findPublicEmail(page.content, item.host), pagePhone = findPublicPhone(page.content);
       sources.push({ url: page.url, emailFound: Boolean(pageEmail), phoneFound: Boolean(pagePhone) });
       if (!email && pageEmail) { email = pageEmail; emailSourceUrl = page.url; }
       if (!phone && pagePhone) { phone = pagePhone; contactSourceUrl = page.url; }
@@ -212,11 +219,11 @@ export async function POST(request: Request) {
   try {
     const finderTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_finder", { website: source.toString(), profile });
     taskIds.lead_finder = finderTask;
-    const query = `Find companies that may need ${profile.industry || "the products or services"} offered by ${profile.businessName || source.hostname}. ${profile.description} Relevant business terms: ${profile.keywords.join(", ")}. Find potential business customers, buyers, distributors, and strategic partners. Prefer official company websites.`.trim();
+    const query = `Find real companies that are likely customers of ${profile.businessName || source.hostname}. What this business offers: ${profile.description}. Industry: ${profile.industry}. Relevant offering terms: ${profile.keywords.join(", ")}. Identify organizations with a clear business need for this offering; return the company official website, not articles or directory profiles. Exclude the source business itself, its brand name, and pages that only mention the source business. ${profile.keywords.some(word => /directory|listing|marketplace/i.test(word)) ? "Prioritize vendors, software publishers and product companies that could benefit from being listed or discovered." : "Prioritize likely buyers and decision-making organizations."}`.trim();
     const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
-      body: JSON.stringify({ query, search_depth: "advanced", max_results: 10, include_answer: false, include_raw_content: false })
+      body: JSON.stringify({ query, search_depth: "advanced", max_results: 20, exclude_domains: [source.hostname.toLowerCase().replace(/^www\\./, "")], include_answer: false, include_raw_content: false })
     }, 20000, async (attempt, reason) => {
       await event(sql, auth.workspaceId, workflowId, finderTask, "lead_finder", "retry_scheduled", "Temporary search issue; retrying live research.", { attempt, reason });
       await sql`update agent_tasks set attempt_count=${attempt}, updated_at=now() where id=${finderTask}::uuid and workspace_id=${auth.workspaceId}`;
@@ -233,10 +240,14 @@ export async function POST(request: Request) {
       if (typeof item.url !== "string" || typeof item.title !== "string") return [];
       try {
         const u = new URL(item.url);
-        if (!["http:", "https:"].includes(u.protocol) || !u.hostname.includes(".") || u.hostname.toLowerCase().replace(/^www\./, "") === source.hostname.toLowerCase().replace(/^www\./, "")) return [];
-        if (/linkedin\.com|facebook\.com|instagram\.com|youtube\.com|wikipedia\.org|google\./i.test(u.hostname)) return [];
-        const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 100);
-        if (title.length < 2) return [];
+        const host = u.hostname.toLowerCase().replace(/^www\\./, "");
+        const sourceHost = source.hostname.toLowerCase().replace(/^www\\./, "");
+        if (!["http:", "https:"].includes(u.protocol) || !host.includes(".") || host === sourceHost || host.endsWith("." + sourceHost)) return [];
+        if (/linkedin\\.com|facebook\\.com|instagram\\.com|youtube\\.com|wikipedia\\.org|google\\.|tavily\\.com|apis\\.io|crunchbase\\.com|producthunt\\.com|g2\\.com|capterra\\.com|trustpilot\\.com|medium\\.com|substack\\.com/i.test(host)) return [];
+        const title = item.title.replace(/\\s+[|–-]\\s+.*$/, "").trim().slice(0, 100);
+        if (title.length < 3 || /^(home|homepage|about( us)?|contact( us)?|meet the team|our team|team|use cases?|case studies|pricing|docs?|documentation|api|blog|news|careers|solutions?)$/i.test(title)) return [];
+        const sourceBrand = (profile.businessName || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\\s+/).filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology"].includes(word));
+        if (sourceBrand.some(word => title.toLowerCase().includes(word) || (typeof item.content === "string" && item.content.toLowerCase().includes(word)))) return [];
         return [{ company: title, website: u.origin, sourceUrl: u.toString(), notes: typeof item.content === "string" ? item.content.slice(0, 450) : "", searchScore: typeof item.score === "number" ? item.score : 0 }];
       } catch { return []; }
     });
