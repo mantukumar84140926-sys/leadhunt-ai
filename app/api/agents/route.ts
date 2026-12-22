@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { getSql } from "@/lib/db";
 import { getWorkspaceId, isSameOrigin } from "@/lib/workspace-auth";
 import { reserveFreeUsage, releaseFreeUsage } from "@/lib/free-usage";
@@ -7,6 +9,34 @@ import { reserveFreeUsage, releaseFreeUsage } from "@/lib/free-usage";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
+
+function isPrivateAddress(address: string) {
+  const value = address.toLowerCase();
+  if (value.includes(":")) {
+    return value === "::" || value === "::1" || value.startsWith("fc") || value.startsWith("fd")
+      || /^fe[89ab]/.test(value) || value.startsWith("ff") || value.startsWith("::ffff:");
+  }
+  const parts = value.split(".").map(Number);
+  if (parts.length !== 4 || parts.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return true;
+  const [a, b, c] = parts;
+  return a === 0 || a === 10 || a === 127 || a >= 224
+    || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31) || (a === 192 && (b === 0 || b === 168))
+    || (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100)))
+    || (a === 203 && b === 0 && c === 113);
+}
+async function isPublicCandidateUrl(value: string) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+    if (!["http:", "https:"].includes(url.protocol) || (url.port && !["80", "443"].includes(url.port))
+      || url.username || url.password || !host.includes(".")
+      || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")
+      || host.endsWith(".internal") || host.endsWith(".test") || isIP(host)) return false;
+    const records = await lookup(host, { all: true, verbatim: true });
+    return records.length > 0 && records.every(record => !isPrivateAddress(record.address));
+  } catch { return false; }
+}
 
 function normalizedCompany(value: string) { return value.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim(); }
 function normalizedWebsite(value: string) { try { return value.trim() ? new URL(value).hostname.toLowerCase().replace(/^www\./, "") : ""; } catch { return ""; } }
@@ -252,8 +282,14 @@ export async function POST(request: Request) {
         return [{ company: title, website: u.origin, sourceUrl: u.toString(), notes: typeof item.content === "string" ? item.content.slice(0, 450) : "", searchScore: typeof item.score === "number" ? item.score : 0 }];
       } catch { return []; }
     });
-    candidatesFound = candidates.length;
-    const enrichment = await enrichPublicContacts(candidates, apiKey, async (stage, company, attempt, reason) => {
+    const publiclyRoutable = await Promise.all(candidates.map(async candidate => ({
+      candidate,
+      allowed: await isPublicCandidateUrl(candidate.website),
+    })));
+    const safeCandidates = publiclyRoutable.filter(item => item.allowed).map(item => item.candidate);
+    const rejectedPrivateHosts = candidates.length - safeCandidates.length;
+    candidatesFound = safeCandidates.length;
+    const enrichment = await enrichPublicContacts(safeCandidates, apiKey, async (stage, company, attempt, reason) => {
       await event(sql, auth.workspaceId, workflowId, enrichTask, "lead_enrichment", "retry_scheduled",
         "Temporary contact research issue; retrying " + stage + ".",
         { stage, company, attempt, reason });
@@ -272,13 +308,13 @@ export async function POST(request: Request) {
         { company: candidate.company, website: candidate.website, status: evidence?.status || "partial", emailFound: Boolean(evidence?.email), phoneFound: Boolean(evidence?.phone), emailSourceUrl: evidence?.emailSourceUrl || "", contactSourceUrl: evidence?.contactSourceUrl || "" });
     }
     await finishTask(sql, auth.workspaceId, workflowId, enrichTask, "lead_enrichment",
-      { candidates: candidates.length, companiesChecked: enrichment.attempted, pagesExtracted: enrichment.extractedPages, publicEmailsFound: emailCount, publicPhonesFound: phoneCount, contactsWithEvidence: enrichedCount, note: "Only contact details extracted from the company's own website are recorded as publicly evidenced. No guessed emails or inferred people." },
+      { candidates: safeCandidates.length, rejectedUnsafeHosts: rejectedPrivateHosts, companiesChecked: enrichment.attempted, pagesExtracted: enrichment.extractedPages, publicEmailsFound: emailCount, publicPhonesFound: phoneCount, contactsWithEvidence: enrichedCount, note: "Only contact details extracted from the company's own website are recorded as publicly evidenced. No guessed emails or inferred people." },
       "Checked public company pages for " + enrichment.attempted + " companies; found " + emailCount + " public emails and " + phoneCount + " public phone numbers. Other records remain unverified.");
     completed++;
 
-    const scoreTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_scoring", { candidates: candidates.length });
+    const scoreTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_scoring", { candidates: safeCandidates.length, rejectedUnsafeHosts: rejectedPrivateHosts });
     taskIds.lead_scoring = scoreTask;
-    const scored = candidates.map(item => {
+    const scored = safeCandidates.map(item => {
       const evidence = contactEvidence.get(normalizedWebsite(item.website));
       const email = evidence?.email || "", phone = evidence?.phone || "";
       const verified = evidence?.status === "enriched";
