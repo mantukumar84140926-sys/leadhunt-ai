@@ -6,7 +6,7 @@ import { getWorkspaceId, isSameOrigin } from "@/lib/workspace-auth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const MAX_BYTES = 1_000_000;
-const STOP_WORDS = new Set("about after again also among been being between both could each from have into just more most other over such than that their them then there these they this through under very what when where which while with your you our are for the and www com http https home page welcome explore find right people business businesses platform platforms product products tool tools prompt prompts ready use using users user company companies solution solutions services can not get make build helps help best new real team meet case cases study studies blog news read learn discover official contact pricing docs documentation api".split(" "));
+const STOP_WORDS = new Set("about after again also among been being between both could each from have into just more most other over such than that their them then there these they this through under very what when where which while with your you our are for the and www com http https home page welcome explore find right people business businesses platform product ready use using users user company companies solution solutions services can not get make build helps help best new real team meet case cases study studies blog news read learn discover official contact pricing docs documentation api".split(" "));
 
 function isPrivateAddress(address: string) {
   const value = address.toLowerCase();
