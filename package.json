@@ -9,10 +9,11 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.0.2",
     "next": "^15.5.0",
+    "next-auth": "^4.24.11",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "@neondatabase/serverless": "^1.0.2"
+    "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.30",
@@ -22,5 +23,10 @@
     "eslint-config-next": "^15.5.0",
     "typescript": "^5.8.3",
     "@eslint/eslintrc": "^3.3.1"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.35"
+    }
   }
 }
