@@ -311,7 +311,7 @@ export async function POST(request: Request) {
         const sourceHost = source.hostname.toLowerCase().replace(/^www\./, "");
         const sourceBrandCore = normalizedCompany(profile.businessName || "").split(" ").filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology", "directory", "platform"].includes(word))[0] || "";
         if (!["http:", "https:"].includes(u.protocol) || !host.includes(".") || isSourceRelatedHost(host, sourceHost, sourceBrandCore)) return [];
-        if (/linkedin\.com|facebook\.com|instagram\.com|youtube\.com|wikipedia\.org|google\.|tavily\.com|apis\.io|crunchbase\.com|producthunt\.com|g2\.com|capterra\.com|trustpilot\.com|medium\.com|substack\.com/i.test(host)) return [];
+        if (/linkedin\.com|facebook\.com|instagram\.com|youtube\.com|wikipedia\.org|google\.|tavily\.com|apis\.io|crunchbase\.com|producthunt\.com|g2\.com|capterra\.com|trustpilot\.com|medium\.com|substack\.com|futurepedia\.io|theresanaiforthat\.com|toolify\.ai|aitoptools\.com|topai\.tools|all-ai\.tools|altern\.ai/i.test(host)) return [];
         const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 100);
         if (title.length < 3 || /^(home|homepage|about( us)?|contact( us)?|meet the team|our team|team|use cases?|case studies|pricing|docs?|documentation|api|blog|news|careers|solutions?)$/i.test(title)) return [];
         if (sourceBrandCore && new RegExp(`(^|[^a-z0-9])${sourceBrandCore}([^a-z0-9]|$)`, "i").test(title)) return [];
