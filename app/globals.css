@@ -479,3 +479,11 @@ a{color:inherit}
 .dash-footer{margin-top:24px;text-align:center;color:#94a39a;font-size:11px}
 
 .simple-results-list article{align-items:flex-start}.simple-result-meta{min-width:min(100%,260px)}.simple-result-scores{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:9px}.simple-result-scores>div{display:grid;grid-template-columns:1fr auto;gap:5px 8px;align-items:center}.simple-result-scores>div>span{font-size:10px;color:#718176}.simple-result-scores>div>b{font-size:10px;color:#345440}.simple-result-scores i{grid-column:1/-1;display:block;height:5px;background:#eaf1e9;border-radius:8px;overflow:hidden}.simple-result-scores i>span{display:block;height:100%;background:#4aa66a;border-radius:8px}@media(max-width:640px){.simple-result-scores{grid-template-columns:1fr}}
+
+
+/* Simple asset-sale intake */
+.simple-url-row.single{grid-template-columns:minmax(0,1fr)}
+.simple-start-form select{width:100%;min-height:48px;padding:12px 14px;border:1px solid #d5e4d8;border-radius:12px;background:#fbfefb;color:#183b26;font:inherit;font-size:14px;outline:none}
+.simple-start-form select:focus{border-color:#16834d;box-shadow:0 0 0 3px #16834d18}
+.simple-start-submit{justify-self:start;min-height:48px}
+@media(max-width:640px){.simple-start-submit{width:100%;justify-self:stretch}}
