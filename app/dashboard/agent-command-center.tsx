@@ -9,7 +9,7 @@ type Reply = { id: string; customer_name: string; customer_message: string; repl
 type Snapshot = { agents: Agent[]; tasks: Task[]; events: Activity[]; replies: Reply[]; prospects: { total: number; verified: number; average_lead_score: number; average_completeness: number }; freeUsage?: { prospects: number; drafts: number; analyses: number }; freeLimits?: { prospects: number; drafts: number; analyses: number } };
 type GmailStatus = { connected: boolean; email?: string | null };
 
-export default function AgentCommandCenter({ cloudToken, website, runId, profile, onProspectsChanged }: { cloudToken: string; website: string; runId: number; profile?: { businessName?: string; pageTitle?: string; industry?: string; description?: string; keywords?: string[] }; onProspectsChanged?: () => Promise<void> }) {
+export default function AgentCommandCenter({ cloudToken, website, runId, profile, onProspectsChanged }: { cloudToken: string; website: string; runId: number; profile?: { businessName?: string; pageTitle?: string; industry?: string; description?: string; keywords?: string[]; saleType?: "domain" | "website" | "repository" | "full_business" }; onProspectsChanged?: () => Promise<void> }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -75,7 +75,7 @@ export default function AgentCommandCenter({ cloudToken, website, runId, profile
       const response = await fetch("/api/agents", {
         method: "POST",
         headers: { Authorization: "Bearer " + cloudToken, "Content-Type": "application/json" },
-        body: JSON.stringify({ website, profile })
+        body: JSON.stringify({ website, profile, saleType: profile?.saleType || "full_business" })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "The agent workflow failed.");
@@ -102,7 +102,7 @@ export default function AgentCommandCenter({ cloudToken, website, runId, profile
   const latestByAgent = (key: string) => snapshot?.tasks.find(task => task.agent_key === key);
 
   const steps = [
-    { key: "lead_finder", title: "Finding potential customers", description: "Searching for relevant businesses" },
+    { key: "lead_finder", title: "Finding potential buyers", description: "Searching for likely acquirers" },
     { key: "lead_enrichment", title: "Researching business details", description: "Checking public company and contact information" },
     { key: "lead_scoring", title: "Prioritizing leads", description: "Scoring fit and available evidence" },
     { key: "outreach", title: "Preparing outreach drafts", description: "Creating messages for your review" },
@@ -124,7 +124,7 @@ export default function AgentCommandCenter({ cloudToken, website, runId, profile
   return (
     <section className="simple-workflow-card" id="agent-command-center" aria-live="polite">
       <div className="simple-workflow-head">
-        <div><span className="eyebrow">AUTOMATIC RESEARCH</span><h2>{busy || snapshot?.tasks.some(task => task.status === "running") ? "LeadHut is working on it" : website ? "Your research progress" : "Ready when you are"}</h2><p>{website ? "You do not need to configure agents. LeadHut handles the research steps below." : "Paste your website above and click Start. The workflow will begin automatically."}</p></div>
+        <div><span className="eyebrow">AUTOMATIC RESEARCH</span><h2>{busy || snapshot?.tasks.some(task => task.status === "running") ? "LeadHut is working on it" : website ? "Your buyer research progress" : "Ready when you are"}</h2><p>{website ? "You do not need to configure agents. LeadHut researches potential acquirers and prepares drafts below." : "Paste your website above and click Start. The workflow will begin automatically."}</p></div>
         <span className="simple-live-dot">{snapshot ? "LIVE" : "CONNECTING"}</span>
       </div>
       <ol className="simple-step-list">
@@ -166,7 +166,7 @@ export default function AgentCommandCenter({ cloudToken, website, runId, profile
       {message && <p className="simple-workflow-message" role="status">{message}</p>}
       {error && <p className="buyer-search-error" role="alert">{error}</p>}
       <div className="simple-workflow-foot">
-        <span>{snapshot?.prospects.total ?? 0} potential customers saved</span>
+        <span>{snapshot?.prospects.total ?? 0} potential buyers found</span>
         <span>{typeof outreachDraftCount === "number" ? outreachDraftCount + " outreach drafts prepared" : "Outreach drafts will appear here after research"}</span>
       </div>
       <details className="simple-optional-settings">
