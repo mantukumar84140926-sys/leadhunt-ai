@@ -293,7 +293,7 @@ export default function DashboardClient() {
             <div className="simple-start-copy"><span className="eyebrow">ONE LINK. ONE CLICK.</span><h2>Find buyers for your digital asset</h2><p>Share one link and choose what you want to sell. LeadHut researches potential acquirers, checks public evidence, scores buyer fit and prepares outreach drafts.</p></div>
             <form className="simple-start-form" onSubmit={analyze}>
               <label htmlFor="simple-business-url">Link to your asset or business</label>
-              <div className="simple-url-row"><input id="simple-business-url" type="url" inputMode="url" autoComplete="url" placeholder="https://your-website-or-repository.com" value={url} onChange={(e) => { setUrl(e.target.value); setAnalysis(null); setSubmitted(false); }} required /></div>
+              <div className="simple-url-row single"><input id="simple-business-url" type="url" inputMode="url" autoComplete="url" placeholder="https://your-website-or-repository.com" value={url} onChange={(e) => { setUrl(e.target.value); setAnalysis(null); setSubmitted(false); }} required /></div>
               <label htmlFor="sale-type">What do you want to sell?</label>
               <select id="sale-type" value={saleType} onChange={(e) => setSaleType(e.target.value as typeof saleType)}>
                 <option value="domain">Domain only</option>
@@ -301,11 +301,11 @@ export default function DashboardClient() {
                 <option value="repository">Code repository / source code</option>
                 <option value="full_business">Full business (brand, website, domain and assets)</option>
               </select>
-              <button type="submit" className="simple-start-submit" disabled={analyzing || !cloudToken}>{analyzing ? "Preparing buyer research..." : "Find potential buyers →"}</button>
+              <button type="submit" className="btn btn-primary simple-start-submit" disabled={analyzing || !cloudToken}>{analyzing ? "Preparing buyer research..." : "Find potential buyers →"}</button>
               <small>That’s all. LeadHut handles research, buyer matching, checks and draft preparation.</small>
-              {analyzing && <p className="simple-progress" role="status">Reading your website and preparing the research workflow…</p>}
+              {analyzing && <p className="simple-progress" role="status">Reading your link and preparing buyer research…</p>}
               {analysisError && <p className="analysis-error" role="alert">{analysisError}</p>}
-              {submitted && analysis && <p className="simple-progress" role="status">Website scanned. Your research workflow is starting automatically.</p>}
+              {submitted && analysis && <p className="simple-progress" role="status">Link scanned. Buyer research is starting automatically.</p>}
             </form>
           </section>
           <AgentCommandCenter cloudToken={cloudToken} website={analysis?.url || ""} runId={researchRunId} profile={{ businessName: analysis?.siteName || "", pageTitle: analysis?.title || "", industry: analysis?.category || "", description: analysis?.description || "", keywords: analysis?.keywords || [], saleType }} onProspectsChanged={async () => { try { const response = await fetch("/api/prospects", { headers: { Authorization: "Bearer " + cloudToken }, cache: "no-store" }); const data = await response.json(); if (response.ok && Array.isArray(data.prospects)) setProspects(data.prospects as Prospect[]); } catch { /* Keep the existing list visible if refresh is temporarily unavailable. */ } finally { setDraftRefreshKey((current) => current + 1); } }} />
