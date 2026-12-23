@@ -424,7 +424,7 @@ export async function POST(request: Request) {
         break;
       }
       const saleLabel = profile.saleType === "domain" ? "domain name" : profile.saleType === "website" ? "website and domain" : profile.saleType === "repository" ? "software repository / source code" : "complete digital business";
-      const bodyText = `Hi there,\n\nI’m reaching out because you may be interested in acquiring a ${saleLabel}. The opportunity is associated with ${source.hostname}. If this fits your acquisition interests, I can share further details for your review.\n\nWould you be open to a brief conversation?\n\nBest regards`;
+      const bodyText = `Hi there,\n\nI’m reaching out because you may be interested in acquiring a ${saleLabel}. The opportunity is associated with ${source.hostname}, with an asking price of ${priceCurrency} ${askingPriceLabel}. If this fits your acquisition interests and budget, I can share further details for your review.\n\nWould you be open to a brief conversation?\n\nBest regards`;
       try {
         await sql`insert into outreach_drafts (workspace_id, prospect_id, company, channel, subject, body, status) values (${auth.workspaceId}, ${item.id}::uuid, ${item.company}, 'email', ${"Potential fit / partnership discussion"}, ${bodyText}, 'draft')`;
         drafts++;
