@@ -278,7 +278,7 @@ export async function POST(request: Request) {
         const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 100);
         if (title.length < 3 || /^(home|homepage|about( us)?|contact( us)?|meet the team|our team|team|use cases?|case studies|pricing|docs?|documentation|api|blog|news|careers|solutions?)$/i.test(title)) return [];
         const sourceBrand = (profile.businessName || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology"].includes(word));
-        if (sourceBrand.some(word => title.toLowerCase().includes(word) || (typeof item.content === "string" && item.content.toLowerCase().includes(word)))) return [];
+        if (sourceBrand.some(word => new RegExp(`(^|[^a-z0-9])${word}([^a-z0-9]|$)`, "i").test(title))) return [];
         return [{ company: title, website: u.origin, sourceUrl: u.toString(), notes: typeof item.content === "string" ? item.content.slice(0, 450) : "", searchScore: typeof item.score === "number" ? item.score : 0 }];
       } catch { return []; }
     });
