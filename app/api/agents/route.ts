@@ -226,12 +226,17 @@ export async function POST(request: Request) {
   if ("response" in auth) return auth.response;
   const apiKey = process.env.TAVILY_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "Live discovery requires TAVILY_API_KEY in the hosting environment." }, { status: 503 });
-  let body: { website?: unknown; saleType?: unknown; profile?: { businessName?: unknown; pageTitle?: unknown; industry?: unknown; description?: unknown; keywords?: unknown; saleType?: unknown } };
+  let body: { website?: unknown; saleType?: unknown; askingPrice?: unknown; priceCurrency?: unknown; profile?: { businessName?: unknown; pageTitle?: unknown; industry?: unknown; description?: unknown; keywords?: unknown; saleType?: unknown; askingPrice?: unknown; priceCurrency?: unknown } };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
   if (typeof body.website !== "string" || body.website.length > 500) return NextResponse.json({ error: "Enter the business website first." }, { status: 400 });
   let source: URL;
   try { source = new URL(body.website); } catch { return NextResponse.json({ error: "Enter a valid website URL." }, { status: 400 }); }
   if (source.protocol !== "https:" || !source.hostname.includes(".") || source.username || source.password) return NextResponse.json({ error: "Use a public HTTPS business website." }, { status: 400 });
+  const rawAskingPrice = body.askingPrice ?? body.profile?.askingPrice;
+  const askingPrice = typeof rawAskingPrice === "number" && Number.isFinite(rawAskingPrice) && rawAskingPrice > 0 && rawAskingPrice <= 1_000_000_000_000 ? rawAskingPrice : null;
+  const rawCurrency = body.priceCurrency ?? body.profile?.priceCurrency;
+  const priceCurrency = typeof rawCurrency === "string" && ["INR", "USD", "GBP", "EUR"].includes(rawCurrency) ? rawCurrency : "INR";
+  if (askingPrice === null) return NextResponse.json({ error: "Enter a valid expected selling price." }, { status: 400 });
   const profile = {
     businessName: typeof body.profile?.businessName === "string" ? body.profile.businessName.trim().slice(0, 120) : "",
     pageTitle: typeof body.profile?.pageTitle === "string" ? body.profile.pageTitle.trim().slice(0, 180) : "",
@@ -239,6 +244,8 @@ export async function POST(request: Request) {
     description: typeof body.profile?.description === "string" ? body.profile.description.trim().slice(0, 400) : "",
     keywords: Array.isArray(body.profile?.keywords) ? body.profile.keywords.filter((value): value is string => typeof value === "string").map(value => value.trim().slice(0, 60)).filter(Boolean).slice(0, 10) : [],
     saleType: (["domain", "website", "repository", "full_business"] as const).includes((body.saleType || body.profile?.saleType) as "domain" | "website" | "repository" | "full_business") ? (body.saleType || body.profile?.saleType) as "domain" | "website" | "repository" | "full_business" : "full_business",
+    askingPrice,
+    priceCurrency,
   };
   const workflowId = randomUUID();
   const sql = getSql();
@@ -255,8 +262,11 @@ export async function POST(request: Request) {
 
   try {
     const strategy = buildBuyerStrategy(profile, source.hostname);
+    const askingPriceLabel = new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(askingPrice);
+    const priceContext = `The seller asks ${priceCurrency} ${askingPriceLabel}. Prioritize credible buyers whose acquisition budgets or typical deal sizes could plausibly fit this asking price; do not assume the price is independently verified.`;
+    strategy.searchQueries = strategy.searchQueries.map(query => `${query} ${priceContext}`);
     const finderTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_finder", {
-      website: source.toString(), profile, buyerStrategy: strategy,
+      website: source.toString(), profile, askingPrice, priceCurrency, buyerStrategy: strategy,
     });
     taskIds.lead_finder = finderTask;
     const sourceDomain = source.hostname.toLowerCase().replace(/^www\\./, "");
@@ -295,6 +305,7 @@ export async function POST(request: Request) {
     );
     await finishTask(sql, auth.workspaceId, workflowId, finderTask, "lead_finder", {
       businessModel: strategy.businessModel,
+      askingPrice, priceCurrency,
       buyerSegments: strategy.buyerSegments,
       rationale: strategy.rationale,
       searches: searchBatches.map(batch => ({ segment: batch.segment, query: batch.query, resultsFound: batch.results.length })),
