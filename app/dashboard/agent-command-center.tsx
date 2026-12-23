@@ -142,6 +142,27 @@ export default function AgentCommandCenter({ cloudToken, website, runId, profile
           </li>;
         })}
       </ol>
+      {(() => {
+        const finder = latestByAgent("lead_finder");
+        const segments = Array.isArray(finder?.output?.buyerSegments)
+          ? finder.output.buyerSegments.filter((value): value is string => typeof value === "string")
+          : [];
+        const searches = Array.isArray(finder?.output?.searches)
+          ? finder.output.searches as Array<{ segment?: string; resultsFound?: number }>
+          : [];
+        const rationale = typeof finder?.output?.rationale === "string" ? finder.output.rationale : "";
+        const businessModel = typeof finder?.output?.businessModel === "string" ? finder.output.businessModel : "";
+        if (!segments.length && !rationale) return null;
+        return <details className="simple-optional-settings buyer-strategy-panel" open>
+          <summary>Buyer strategy LeadHut identified</summary>
+          {businessModel && <p><b>Business model:</b> {businessModel}</p>}
+          {rationale && <p>{rationale}</p>}
+          {segments.length > 0 && <ul>{segments.map((segment) => {
+            const search = searches.find((item) => item.segment === segment);
+            return <li key={segment}>{segment}{typeof search?.resultsFound === "number" ? " · " + search.resultsFound + " search results" : ""}</li>;
+          })}</ul>}
+        </details>;
+      })()}
       {message && <p className="simple-workflow-message" role="status">{message}</p>}
       {error && <p className="buyer-search-error" role="alert">{error}</p>}
       <div className="simple-workflow-foot">
