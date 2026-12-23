@@ -32,7 +32,7 @@ function encryptTokens(tokens: GoogleTokens, key: Buffer) {
 }
 async function authorize(request: Request) {
   if (!isSameOrigin(request)) return { response: NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 }) };
-  if (!process.env.DATABASE_URL) return { response: NextResponse.json({ error: "Cloud database is not configured." }, { status: 503 }) };
+  if (!(process.env.LEADHUT_DATABASE_URL || process.env.DATABASE_URL)) return { response: NextResponse.json({ error: "Cloud database is not configured." }, { status: 503 }) };
   try {
     const workspaceId = await getWorkspaceId(request);
     if (!workspaceId) return { response: NextResponse.json({ error: "Workspace session is invalid or expired." }, { status: 401 }) };
