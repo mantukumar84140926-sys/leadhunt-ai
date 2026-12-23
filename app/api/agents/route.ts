@@ -49,6 +49,10 @@ type PublicContactEvidence = {
 function sameCompanyHost(candidateUrl: string, sourceHost: string) {
   try { const host = new URL(candidateUrl).hostname.toLowerCase().replace(/^www\./, ""); return host === sourceHost || host.endsWith("." + sourceHost); } catch { return false; }
 }
+function isSourceRelatedHost(candidateHost: string, sourceHost: string, sourceBrandCore: string) {
+  if (candidateHost === sourceHost || candidateHost.endsWith("." + sourceHost)) return true;
+  return Boolean(sourceBrandCore && candidateHost.split(".").slice(0, -1).some(label => label === sourceBrandCore));
+}
 function findPublicEmail(content: string, companyHost: string) {
   const matches = content.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
   return matches.map(value => value.replace(/[.,;:!?)]+$/, "").toLowerCase()).find(value => {
@@ -273,12 +277,12 @@ export async function POST(request: Request) {
         const u = new URL(item.url);
         const host = u.hostname.toLowerCase().replace(/^www\./, "");
         const sourceHost = source.hostname.toLowerCase().replace(/^www\./, "");
-        if (!["http:", "https:"].includes(u.protocol) || !host.includes(".") || host === sourceHost || host.endsWith("." + sourceHost)) return [];
+        const sourceBrandCore = normalizedCompany(profile.businessName || "").split(" ").filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology", "directory", "platform"].includes(word))[0] || "";
+        if (!["http:", "https:"].includes(u.protocol) || !host.includes(".") || isSourceRelatedHost(host, sourceHost, sourceBrandCore)) return [];
         if (/linkedin\.com|facebook\.com|instagram\.com|youtube\.com|wikipedia\.org|google\.|tavily\.com|apis\.io|crunchbase\.com|producthunt\.com|g2\.com|capterra\.com|trustpilot\.com|medium\.com|substack\.com/i.test(host)) return [];
         const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 100);
         if (title.length < 3 || /^(home|homepage|about( us)?|contact( us)?|meet the team|our team|team|use cases?|case studies|pricing|docs?|documentation|api|blog|news|careers|solutions?)$/i.test(title)) return [];
-        const sourceBrand = (profile.businessName || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology"].includes(word));
-        if (sourceBrand.some(word => new RegExp(`(^|[^a-z0-9])${word}([^a-z0-9]|$)`, "i").test(title))) return [];
+        if (sourceBrandCore && new RegExp(`(^|[^a-z0-9])${sourceBrandCore}([^a-z0-9]|$)`, "i").test(title)) return [];
         return [{ company: title, website: u.origin, sourceUrl: u.toString(), notes: typeof item.content === "string" ? item.content.slice(0, 450) : "", searchScore: typeof item.score === "number" ? item.score : 0 }];
       } catch { return []; }
     });
