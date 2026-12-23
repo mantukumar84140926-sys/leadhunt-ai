@@ -5,6 +5,7 @@ import { isIP } from "node:net";
 import { getSql } from "@/lib/db";
 import { getWorkspaceId, isSameOrigin } from "@/lib/workspace-auth";
 import { reserveFreeUsage, releaseFreeUsage } from "@/lib/free-usage";
+import { buildBuyerStrategy } from "@/lib/buyer-intelligence";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -252,25 +253,52 @@ export async function POST(request: Request) {
   const taskIds: Record<string, string> = {};
 
   try {
-    const finderTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_finder", { website: source.toString(), profile });
-    taskIds.lead_finder = finderTask;
-    const isAiDirectory = /directory|listing|marketplace|prompt librar|ai tools/i.test(profile.pageTitle + " " + profile.businessName + " " + profile.description + " " + profile.keywords.join(" "));
-    const query = isAiDirectory
-      ? `Find independent AI software companies and AI product vendors that publish and sell their own AI tools. Return official company/product homepages only. Prioritize small and mid-sized AI SaaS startups, AI writing tools, coding assistants, design tools, research assistants, productivity apps, education AI products, and other independent AI tool makers that could benefit from being listed in an AI tools discovery directory. Exclude AI directories, marketplaces, review websites, blogs, news articles, social profiles, aggregators, and pages that merely mention other tools. Do not return ${profile.businessName || source.hostname}, its own domain, or its brand. Find a diverse set of actual vendors, not one listicle.`
-      : `Find real companies that are likely customers of ${profile.businessName || source.hostname}. What this business offers: ${profile.description}. Industry: ${profile.industry}. Relevant offering terms: ${profile.keywords.join(", ")}. Identify organizations with a clear business need for this offering; return official company websites, not articles or directory profiles. Exclude the source business itself and pages that only mention it. Prioritize likely buyers and decision-making organizations.`;
-
-    const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
-      body: JSON.stringify({ query, search_depth: "advanced", max_results: 20, exclude_domains: [source.hostname.toLowerCase().replace(/^www\./, "")], include_answer: false, include_raw_content: false })
-    }, 20000, async (attempt, reason) => {
-      await event(sql, auth.workspaceId, workflowId, finderTask, "lead_finder", "retry_scheduled", "Temporary search issue; retrying live research.", { attempt, reason });
-      await sql`update agent_tasks set attempt_count=${attempt}, updated_at=now() where id=${finderTask}::uuid and workspace_id=${auth.workspaceId}`;
+    const strategy = buildBuyerStrategy(profile, source.hostname);
+    const finderTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_finder", {
+      website: source.toString(), profile, buyerStrategy: strategy,
     });
-    if (!response.ok) throw new Error(response.status === 429 ? "Tavily rate limit reached. Try again later." : "Tavily could not complete the live search.");
-    const payload = await response.json() as { results?: Array<{ title?: unknown; url?: unknown; content?: unknown; score?: unknown }> };
-    const raw = Array.isArray(payload.results) ? payload.results : [];
-    await finishTask(sql, auth.workspaceId, workflowId, finderTask, "lead_finder", { query, resultsFound: raw.length }, `Live search returned ${raw.length} public results.`);
+    taskIds.lead_finder = finderTask;
+    const sourceDomain = source.hostname.toLowerCase().replace(/^www\\./, "");
+    const searchBatches = await Promise.all(strategy.searchQueries.map(async (query, index) => {
+      const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+        body: JSON.stringify({
+          query,
+          search_depth: "advanced",
+          max_results: 8,
+          exclude_domains: [sourceDomain],
+          include_answer: false,
+          include_raw_content: false,
+        }),
+      }, 20000, async (attempt, reason) => {
+        await event(sql, auth.workspaceId, workflowId, finderTask, "lead_finder", "retry_scheduled",
+          "Temporary search issue; retrying buyer segment research.",
+          { segment: strategy.buyerSegments[index], attempt, reason });
+        await sql`update agent_tasks set attempt_count=greatest(attempt_count, ${attempt}), updated_at=now() where id=${finderTask}::uuid and workspace_id=${auth.workspaceId}`;
+      });
+      if (!response.ok) throw new Error(response.status === 429
+        ? "Tavily rate limit reached while researching buyer segments. Try again later."
+        : "Tavily could not complete buyer segment research.");
+      const payload = await response.json() as {
+        results?: Array<{ title?: unknown; url?: unknown; content?: unknown; score?: unknown }>;
+      };
+      return {
+        segment: strategy.buyerSegments[index],
+        query,
+        results: Array.isArray(payload.results) ? payload.results : [],
+      };
+    }));
+    const raw = searchBatches.flatMap(batch =>
+      batch.results.map(item => ({ ...item, buyerSegment: batch.segment }))
+    );
+    await finishTask(sql, auth.workspaceId, workflowId, finderTask, "lead_finder", {
+      businessModel: strategy.businessModel,
+      buyerSegments: strategy.buyerSegments,
+      rationale: strategy.rationale,
+      searches: searchBatches.map(batch => ({ segment: batch.segment, query: batch.query, resultsFound: batch.results.length })),
+      resultsFound: raw.length,
+    }, `Built a buyer strategy with ${strategy.buyerSegments.length} segments and found ${raw.length} public search results.`);
     completed++;
 
     const enrichTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_enrichment", { inputResults: raw.length });
@@ -287,7 +315,7 @@ export async function POST(request: Request) {
         const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 100);
         if (title.length < 3 || /^(home|homepage|about( us)?|contact( us)?|meet the team|our team|team|use cases?|case studies|pricing|docs?|documentation|api|blog|news|careers|solutions?)$/i.test(title)) return [];
         if (sourceBrandCore && new RegExp(`(^|[^a-z0-9])${sourceBrandCore}([^a-z0-9]|$)`, "i").test(title)) return [];
-        return [{ company: title, website: u.origin, sourceUrl: u.toString(), notes: typeof item.content === "string" ? item.content.slice(0, 450) : "", searchScore: typeof item.score === "number" ? item.score : 0 }];
+        return [{ company: title, website: u.origin, sourceUrl: u.toString(), notes: [typeof item.content === "string" ? item.content.slice(0, 350) : "", "Buyer segment: " + String(item.buyerSegment || "General fit")].filter(Boolean).join(" ").slice(0, 450), searchScore: typeof item.score === "number" ? item.score : 0 }];
       } catch { return []; }
     });
     const publiclyRoutable = await Promise.all(candidates.map(async candidate => ({
