@@ -47,6 +47,8 @@ export default function DashboardClient() {
   const [notice, setNotice] = useState("Paste the asset or business link you want to sell. LeadHut AI will research potential buyers.");
   const [url, setUrl] = useState("");
   const [saleType, setSaleType] = useState<"domain" | "website" | "repository" | "full_business">("full_business");
+  const [askingPrice, setAskingPrice] = useState("");
+  const [priceCurrency, setPriceCurrency] = useState("INR");
   const [submitted, setSubmitted] = useState(false);
   const [researchRunId, setResearchRunId] = useState(0);
   const [analyzing, setAnalyzing] = useState(false);
@@ -94,6 +96,7 @@ export default function DashboardClient() {
   async function analyze(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!url.trim() || analyzing) return;
+    if (!askingPrice.trim() || !Number.isFinite(Number(askingPrice)) || Number(askingPrice) <= 0) { setAnalysisError("Enter your expected selling price."); return; }
     setAnalyzing(true);
     setAnalysisError("");
     setAnalysis(null);
@@ -301,6 +304,13 @@ export default function DashboardClient() {
                 <option value="repository">Code repository / source code</option>
                 <option value="full_business">Full business (brand, website, domain and assets)</option>
               </select>
+              <label htmlFor="asking-price">Your expected selling price</label>
+              <div className="asking-price-row">
+                <input id="asking-price" type="number" min="1" step="any" inputMode="decimal" placeholder="e.g. 300000" value={askingPrice} onChange={(e) => setAskingPrice(e.target.value)} required />
+                <select aria-label="Price currency" value={priceCurrency} onChange={(e) => setPriceCurrency(e.target.value)}>
+                  <option value="INR">INR ₹</option><option value="USD">USD $</option><option value="GBP">GBP £</option><option value="EUR">EUR €</option>
+                </select>
+              </div>
               <button type="submit" className="btn btn-primary simple-start-submit" disabled={analyzing || !cloudToken}>{analyzing ? "Preparing buyer research..." : "Find potential buyers →"}</button>
               <small>That’s all. LeadHut handles research, buyer matching, checks and draft preparation.</small>
               {analyzing && <p className="simple-progress" role="status">Reading your link and preparing buyer research…</p>}
@@ -308,7 +318,7 @@ export default function DashboardClient() {
               {submitted && analysis && <p className="simple-progress" role="status">Link scanned. Buyer research is starting automatically.</p>}
             </form>
           </section>
-          <AgentCommandCenter cloudToken={cloudToken} website={analysis?.url || ""} runId={researchRunId} profile={{ businessName: analysis?.siteName || "", pageTitle: analysis?.title || "", industry: analysis?.category || "", description: analysis?.description || "", keywords: analysis?.keywords || [], saleType }} onProspectsChanged={async () => { try { const response = await fetch("/api/prospects", { headers: { Authorization: "Bearer " + cloudToken }, cache: "no-store" }); const data = await response.json(); if (response.ok && Array.isArray(data.prospects)) setProspects(data.prospects as Prospect[]); } catch { /* Keep the existing list visible if refresh is temporarily unavailable. */ } finally { setDraftRefreshKey((current) => current + 1); } }} />
+          <AgentCommandCenter cloudToken={cloudToken} website={analysis?.url || ""} runId={researchRunId} profile={{ businessName: analysis?.siteName || "", pageTitle: analysis?.title || "", industry: analysis?.category || "", description: analysis?.description || "", keywords: analysis?.keywords || [], saleType, askingPrice: Number(askingPrice), priceCurrency }} onProspectsChanged={async () => { try { const response = await fetch("/api/prospects", { headers: { Authorization: "Bearer " + cloudToken }, cache: "no-store" }); const data = await response.json(); if (response.ok && Array.isArray(data.prospects)) setProspects(data.prospects as Prospect[]); } catch { /* Keep the existing list visible if refresh is temporarily unavailable. */ } finally { setDraftRefreshKey((current) => current + 1); } }} />
           <div className="stat-grid"><div className="stat-card"><span>Prospects in workspace</span><strong>{prospects.length}</strong><div className="stat-foot">Saved and discovered business records</div></div><div className="stat-card"><span>Agent workflow</span><strong>Live</strong><div className="stat-foot">Watch the six-agent Command Center above</div></div><div className="stat-card"><span>Sending safeguard</span><strong>Approval required</strong><div className="stat-foot">Email sends only after approval and your explicit action</div></div><div className="stat-card"><span>Reply handling</span><strong>Review first</strong><div className="stat-foot">Gmail replies are classified for review, never auto-replied</div></div></div>
 
           <div className="dash-grid">
