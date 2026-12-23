@@ -4,6 +4,7 @@ export type BusinessProfile = {
   industry: string;
   description: string;
   keywords: string[];
+  saleType?: "domain" | "website" | "repository" | "full_business";
 };
 
 export type BuyerStrategy = {
@@ -17,6 +18,52 @@ export function buildBuyerStrategy(profile: BusinessProfile, sourceHost: string)
   const signal = [profile.businessName, profile.pageTitle, profile.industry, profile.description, ...profile.keywords].join(" ").toLowerCase();
   const identity = profile.businessName || sourceHost;
   const offer = profile.description || profile.keywords.join(", ") || profile.industry || "the listed products and services";
+
+  if (profile.saleType) {
+    const strategies: Record<NonNullable<BusinessProfile["saleType"]>, BuyerStrategy> = {
+      domain: {
+        businessModel: "Domain name sale",
+        buyerSegments: ["Domain investors and portfolio owners", "Brand builders and entrepreneurs seeking a matching name", "Companies planning a rebrand or new product launch"],
+        rationale: "The selected sale is the domain only. Research prioritizes people and businesses that acquire, develop or need a relevant domain name; the existing website or operating business is not being offered.",
+        searchQueries: [
+          `Find established domain investment companies and professional domain investors that acquire domain names similar to ${identity}. Return official buyer or portfolio websites, not domain marketplaces or generic articles.`,
+          `Find companies, founders and brand studios publicly seeking brandable domains in the ${profile.industry || "relevant"} sector. Prioritize likely end users for a domain-only acquisition related to ${identity}.`,
+          `Find domain acquisition firms and corporate naming or rebranding agencies that buy or broker premium domain names. Return official company websites and evidence of domain acquisition activity.`
+        ]
+      },
+      website: {
+        businessModel: "Website and domain sale",
+        buyerSegments: ["Website investors and digital asset portfolio operators", "Content and niche-site operators expanding their portfolio", "Digital marketing groups acquiring established web properties"],
+        rationale: "The offer includes the live website and domain, so likely acquirers are digital asset investors and operators who buy, improve and run websites.",
+        searchQueries: [
+          `Find digital asset investment firms and website portfolio operators that acquire websites with domains in the ${profile.industry || "relevant"} niche. Return official company websites.`,
+          `Find website acquisition companies and online business operators with a track record of buying content sites, niche websites or web properties similar to ${identity}. Exclude listing marketplaces and broker directories.`,
+          `Find digital marketing groups and online publishers that acquire established websites to expand their audience, content or traffic portfolio. Return official company homepages and acquisition evidence.`
+        ]
+      },
+      repository: {
+        businessModel: "Source code / repository sale",
+        buyerSegments: ["Software companies acquiring codebases and developer tools", "Product studios and software agencies seeking reusable IP", "Startup studios and technical founders seeking a codebase to launch"],
+        rationale: "The selected asset is the source code or repository. Research focuses on software operators and builders who acquire reusable intellectual property, not general customers for the website.",
+        searchQueries: [
+          `Find software companies that acquire codebases, developer tools, software intellectual property or small software products in the ${profile.industry || "relevant"} category. Return official company websites.`,
+          `Find product studios and software development agencies that acquire reusable code, SaaS codebases or developer assets similar to ${identity}. Exclude job boards, tutorial pages and repository hosting platforms.`,
+          `Find startup studios and technical founders that acquire existing software codebases to launch or extend products. Return official company homepages and evidence of acquisitions or portfolio building.`
+        ]
+      },
+      full_business: {
+        businessModel: "Full digital business sale",
+        buyerSegments: ["Strategic companies and competitors seeking acquisitions", "Digital business holding companies and acquisition entrepreneurs", "Investors and operators acquiring online businesses"],
+        rationale: "The selected sale includes the complete business and its transferable assets. Research targets strategic acquirers, digital business buyers and operators who acquire complete online businesses.",
+        searchQueries: [
+          `Find strategic companies that acquire businesses, products or competitors in the ${profile.industry || "relevant"} sector. Look for acquisition activity, portfolio companies or corporate development teams; return official websites.`,
+          `Find digital business holding companies and acquisition entrepreneurs that buy complete online businesses, including brand, website, domain, customer assets and intellectual property. Exclude marketplaces and broker listing pages.`,
+          `Find investors and operating groups that acquire small profitable or growth-stage internet businesses similar to ${identity}. Return official buyer websites and evidence of acquisition activity.`
+        ]
+      }
+    };
+    return strategies[profile.saleType];
+  }
   const isAiDirectory = /(ai tools?|artificial intelligence|prompt librar|software directory|tools directory|ai product directory)/i.test(signal)
     && /(directory|listing|marketplace|prompt librar|tools?)/i.test(signal);
 
