@@ -226,7 +226,7 @@ export async function POST(request: Request) {
   if ("response" in auth) return auth.response;
   const apiKey = process.env.TAVILY_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "Live discovery requires TAVILY_API_KEY in the hosting environment." }, { status: 503 });
-  let body: { website?: unknown; profile?: { businessName?: unknown; pageTitle?: unknown; industry?: unknown; description?: unknown; keywords?: unknown } };
+  let body: { website?: unknown; saleType?: unknown; profile?: { businessName?: unknown; pageTitle?: unknown; industry?: unknown; description?: unknown; keywords?: unknown; saleType?: unknown } };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
   if (typeof body.website !== "string" || body.website.length > 500) return NextResponse.json({ error: "Enter the business website first." }, { status: 400 });
   let source: URL;
@@ -238,6 +238,7 @@ export async function POST(request: Request) {
     industry: typeof body.profile?.industry === "string" ? body.profile.industry.trim().slice(0, 120) : "",
     description: typeof body.profile?.description === "string" ? body.profile.description.trim().slice(0, 400) : "",
     keywords: Array.isArray(body.profile?.keywords) ? body.profile.keywords.filter((value): value is string => typeof value === "string").map(value => value.trim().slice(0, 60)).filter(Boolean).slice(0, 10) : [],
+    saleType: (["domain", "website", "repository", "full_business"] as const).includes((body.saleType || body.profile?.saleType) as "domain" | "website" | "repository" | "full_business") ? (body.saleType || body.profile?.saleType) as "domain" | "website" | "repository" | "full_business" : "full_business",
   };
   const workflowId = randomUUID();
   const sql = getSql();
@@ -411,7 +412,8 @@ export async function POST(request: Request) {
         await event(sql, auth.workspaceId, workflowId, outreachTask, "outreach", "free_limit_reached", "Free plan monthly draft limit reached; remaining drafts were not created.", { monthlyLimit: 10 });
         break;
       }
-      const bodyText = `Hi there,\n\nI came across ${item.company} while researching businesses in this space. I’m reaching out from ${source.hostname} to explore whether there may be a relevant fit or partnership.\n\nWould you be open to a brief conversation?\n\nBest regards`;
+      const saleLabel = profile.saleType === "domain" ? "domain name" : profile.saleType === "website" ? "website and domain" : profile.saleType === "repository" ? "software repository / source code" : "complete digital business";
+      const bodyText = `Hi there,\n\nI’m reaching out because you may be interested in acquiring a ${saleLabel}. The opportunity is associated with ${source.hostname}. If this fits your acquisition interests, I can share further details for your review.\n\nWould you be open to a brief conversation?\n\nBest regards`;
       try {
         await sql`insert into outreach_drafts (workspace_id, prospect_id, company, channel, subject, body, status) values (${auth.workspaceId}, ${item.id}::uuid, ${item.company}, 'email', ${"Potential fit / partnership discussion"}, ${bodyText}, 'draft')`;
         drafts++;
