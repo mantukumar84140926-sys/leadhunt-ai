@@ -282,7 +282,8 @@ export async function POST(request: Request) {
     const strategy = buildBuyerStrategy(profile, source.hostname);
     const askingPriceLabel = new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(askingPrice);
     const priceContext = `The seller asks ${priceCurrency} ${askingPriceLabel}. Prioritize credible buyers whose acquisition budgets or typical deal sizes could plausibly fit this asking price; do not assume the price is independently verified.`;
-    strategy.searchQueries = strategy.searchQueries.map(query => `${query} ${priceContext}`);
+    const buyerResearchRules = "Research actual potential acquirers, not ordinary customers, vendors, competitors without acquisition signals, blog posts, news articles, listicles, review pages, directories, marketplaces or generic guides. Prefer official company websites and evidence on the company site of acquisitions, portfolio ownership, investment activity, domain/website buying, software asset acquisition, or a relevant operating portfolio. Return a company only when the result itself supports both asset-category fit and buyer/operator evidence. Never infer willingness to buy from industry similarity alone.";
+    strategy.searchQueries = strategy.searchQueries.map(query => `${query} ${priceContext} ${buyerResearchRules}`);
     const finderTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_finder", {
       website: source.toString(), profile, askingPrice, priceCurrency, buyerStrategy: strategy,
     });
@@ -449,6 +450,11 @@ export async function POST(request: Request) {
     const outreachTask = await beginTask(sql, auth.workspaceId, workflowId, "outreach", { prospectsToDraft: savedRows.length });
     taskIds.outreach = outreachTask;
     for (const item of savedRows) {
+      const savedProspect = scored.find(candidate => candidate.website === item.website);
+      if (!savedProspect?.email) {
+        await event(sql, auth.workspaceId, workflowId, outreachTask, "outreach", "draft_skipped_no_verified_email", "No email draft created because no public company email was found.", { company: item.company, website: item.website });
+        continue;
+      }
       const allowed = await reserveFreeUsage(sql, auth.workspaceId, "drafts", 10);
       if (!allowed) {
         draftLimitReached = true;
