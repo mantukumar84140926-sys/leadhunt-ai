@@ -42,6 +42,24 @@ async function isPublicCandidateUrl(value: string) {
 function normalizedCompany(value: string) { return value.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim(); }
 function normalizedWebsite(value: string) { try { return value.trim() ? new URL(value).hostname.toLowerCase().replace(/^www\./, "") : ""; } catch { return ""; } }
 
+const excludedBuyerHosts = /(^|\\.)(linkedin|facebook|instagram|youtube|tiktok|wikipedia|google|tavily|apis|crunchbase|producthunt|g2|capterra|trustpilot|medium|substack|futurepedia|theresanaiforthat|toolify|aitoptools|altern|flippa|acquire|microns|empireflippers|motioninvest)(\\.|$)/i;
+const editorialPath = /\\/(blog|blogs|news|press|resources|resource|guides?|articles?|insights?|stories|updates|events|webinars?|podcasts?)(\\/|$)/i;
+const acquisitionSignal = /\\b(acqui(?:re|res|red|ring|sition|sitions)|business acquisitions|mergers?\\s*(?:and|&)\\s*acquisitions|m\\s*&\\s*a|portfolio companies|add[- ]on acquisitions|roll[- ]up|holding compan(?:y|ies)|search fund|buy[- ]and[- ]build|investment thesis|invests in businesses)\\b/i;
+const operatorSignal = /\\b(venture studio|startup studio|product studio|software studio|digital holding|business holding|portfolio operator|website investor|digital asset investor|domain investor|domain portfolio|software group|technology group)\\b/i;
+function buyerEvidence(text: string, saleType: string) {
+  const value = text.toLowerCase();
+  const acquisition = acquisitionSignal.test(value);
+  const operator = operatorSignal.test(value);
+  const category = saleType === "repository"
+    ? /\\b(software|saas|developer tools?|codebase|source code|intellectual property|product studio|engineering)\\b/i.test(value)
+    : saleType === "website"
+      ? /\\b(website|digital asset|content site|online business|publisher|web property|portfolio)\\b/i.test(value)
+      : saleType === "domain"
+        ? /\\b(domain|brandable name|premium name|domain portfolio|naming)\\b/i.test(value)
+        : /\\b(software|saas|internet business|digital business|online business|technology|portfolio|brand)\\b/i.test(value);
+  return { acquisition, operator, category, evidenceScore: Math.min(100, (acquisition ? 55 : 0) + (operator ? 30 : 0) + (category ? 25 : 0)) };
+}
+
 type PublicContactEvidence = {
   email: string; phone: string; emailSourceUrl: string; contactSourceUrl: string;
   status: "enriched" | "no_public_contact" | "partial";
@@ -101,7 +119,7 @@ async function fetchWithTransientRetry(
 }
 
 async function enrichPublicContacts(candidates: Array<{ company: string; website: string; sourceUrl: string; notes: string; searchScore: number }>, apiKey: string, onRetry?: (stage: string, company: string, attempt: number, reason: string) => Promise<void>) {
-  const contactPages = await Promise.all(candidates.slice(0, 10).map(async candidate => {
+  const contactPages = await Promise.all(candidates.slice(0, 20).map(async candidate => {
     const host = normalizedWebsite(candidate.website), homepage = candidate.website;
     try {
       const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
@@ -118,7 +136,7 @@ async function enrichPublicContacts(candidates: Array<{ company: string; website
       return { host, urls: Array.from(new Set([homepage, ...preferred.slice(0, 1)])).slice(0, 2) };
     } catch { return { host, urls: [homepage] }; }
   }));
-  const urls = Array.from(new Set(contactPages.flatMap(item => item.urls))).slice(0, 20);
+  const urls = Array.from(new Set(contactPages.flatMap(item => item.urls))).slice(0, 40);
   const extracted = new Map<string, string>();
   if (urls.length) {
     try {
@@ -315,19 +333,33 @@ export async function POST(request: Request) {
 
     const enrichTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_enrichment", { inputResults: raw.length });
     taskIds.lead_enrichment = enrichTask;
+    const seenCandidateHosts = new Set<string>();
     const candidates = raw.flatMap(item => {
       if (typeof item.url !== "string" || typeof item.title !== "string") return [];
       try {
         const u = new URL(item.url);
-        const host = u.hostname.toLowerCase().replace(/^www\./, "");
-        const sourceHost = source.hostname.toLowerCase().replace(/^www\./, "");
+        const host = u.hostname.toLowerCase().replace(/^www\\./, "");
+        const sourceHost = source.hostname.toLowerCase().replace(/^www\\./, "");
         const sourceBrandCore = normalizedCompany(profile.businessName || "").split(" ").filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology", "directory", "platform"].includes(word))[0] || "";
         if (!["http:", "https:"].includes(u.protocol) || !host.includes(".") || isSourceRelatedHost(host, sourceHost, sourceBrandCore)) return [];
-        if (/linkedin\.com|facebook\.com|instagram\.com|youtube\.com|wikipedia\.org|google\.|tavily\.com|apis\.io|crunchbase\.com|producthunt\.com|g2\.com|capterra\.com|trustpilot\.com|medium\.com|substack\.com|futurepedia\.io|theresanaiforthat\.com|toolify\.ai|aitoptools\.com|topai\.tools|all-ai\.tools|altern\.ai/i.test(host)) return [];
-        const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 100);
+        if (excludedBuyerHosts.test(host) || editorialPath.test(u.pathname)) return [];
+        if (/\\.(pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|gif|svg|mp4)$/i.test(u.pathname)) return [];
+        const title = item.title.replace(/\\s+[|–-]\\s+.*$/, "").trim().slice(0, 100);
+        const snippet = typeof item.content === "string" ? item.content.slice(0, 1200) : "";
         if (title.length < 3 || /^(home|homepage|about( us)?|contact( us)?|meet the team|our team|team|use cases?|case studies|pricing|docs?|documentation|api|blog|news|careers|solutions?)$/i.test(title)) return [];
         if (sourceBrandCore && new RegExp(`(^|[^a-z0-9])${sourceBrandCore}([^a-z0-9]|$)`, "i").test(title)) return [];
-        return [{ company: title, website: u.origin, sourceUrl: u.toString(), notes: [typeof item.content === "string" ? item.content.slice(0, 350) : "", "Buyer segment: " + String(item.buyerSegment || "General fit")].filter(Boolean).join(" ").slice(0, 450), searchScore: typeof item.score === "number" ? item.score : 0 }];
+        const evidence = buyerEvidence([title, host, snippet, String(item.buyerSegment || "")].join(" "), profile.saleType);
+        if (!evidence.category || (!evidence.acquisition && !evidence.operator)) return [];
+        if (seenCandidateHosts.has(host)) return [];
+        seenCandidateHosts.add(host);
+        return [{
+          company: title, website: u.origin, sourceUrl: u.toString(),
+          notes: [snippet, "Buyer segment: " + String(item.buyerSegment || "General fit"),
+            "Buyer evidence: " + [evidence.acquisition ? "acquisition activity/intent" : "", evidence.operator ? "relevant operator profile" : "", evidence.category ? "asset-category fit" : ""].filter(Boolean).join(", ")].filter(Boolean).join(" ").slice(0, 1200),
+          searchScore: typeof item.score === "number" ? item.score : 0,
+          buyerEvidenceScore: evidence.evidenceScore,
+          buyerEvidence: { acquisition: evidence.acquisition, operator: evidence.operator, category: evidence.category },
+        }];
       } catch { return []; }
     });
     const publiclyRoutable = await Promise.all(candidates.map(async candidate => ({
@@ -366,7 +398,7 @@ export async function POST(request: Request) {
       const evidence = contactEvidence.get(normalizedWebsite(item.website));
       const email = evidence?.email || "", phone = evidence?.phone || "";
       const verified = evidence?.status === "enriched";
-      const score = Math.max(0, Math.min(100, Math.round(item.searchScore * 45 + (item.website ? 15 : 0) + (item.notes ? 10 : 0) + (email ? 20 : 0) + (phone ? 5 : 0) + (verified ? 5 : 0))));
+      const score = Math.max(0, Math.min(100, Math.round(item.searchScore * 20 + (item.buyerEvidenceScore || 0) * 0.45 + (item.website ? 10 : 0) + (email ? 10 : 0) + (phone ? 5 : 0) + (verified ? 5 : 0))));
       const completeness = (item.website ? 25 : 0) + (email ? 25 : 0) + (phone ? 15 : 0) + (item.sourceUrl ? 20 : 0) + (item.notes ? 15 : 0);
       const scoreBand = score >= 70 ? "hot" : score >= 40 ? "warm" : "cold";
       return { ...item, email, phone, evidence, verified, score, completeness, scoreBand };
@@ -390,7 +422,7 @@ export async function POST(request: Request) {
         break;
       }
       const evidence = item.evidence;
-      const evidenceJson = JSON.stringify({ sources: evidence?.sources || [], checkedAt: new Date().toISOString(), method: "Tavily public website extraction", publicContactEvidence: Boolean(item.verified) });
+      const evidenceJson = JSON.stringify({ sources: evidence?.sources || [], checkedAt: new Date().toISOString(), method: "Tavily public website extraction", publicContactEvidence: Boolean(item.verified), buyerEvidence: item.buyerEvidence || {}, buyerEvidenceScore: item.buyerEvidenceScore || 0, qualificationMethod: "rule-based public search evidence; not proof of willingness or ability to acquire" });
       const verification = item.verified ? "verified" : "unverified";
       const enrichmentStatus = evidence?.status || "partial";
       const notes = [item.notes || "Found through public web research.", item.email ? "Public email listed on company website: " + item.email : "", item.phone ? "Public phone listed on company website: " + item.phone : ""].filter(Boolean).join("\n").slice(0, 1800);
