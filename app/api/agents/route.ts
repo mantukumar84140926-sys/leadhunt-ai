@@ -347,8 +347,8 @@ export async function POST(request: Request) {
         const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 100);
         const snippet = typeof item.content === "string" ? item.content.slice(0, 1200) : "";
         if (title.length < 3 || /^(home|homepage|about( us)?|contact( us)?|meet the team|our team|team|use cases?|case studies|pricing|docs?|documentation|api|blog|news|careers|solutions?)$/i.test(title)) return [];
-        if (sourceBrandCore && new RegExp(`(^|[^a-z0-9])${sourceBrandCore}([^a-z0-9]|$)`, "i").test(title)) return [];
-        const evidence = buyerEvidence([title, host, snippet, String(item.buyerSegment || "")].join(" "), profile.saleType);
+        if (sourceBrandCore && normalizedCompany(title).includes(sourceBrandCore)) return [];
+        const evidence = buyerEvidence([title, host, snippet].join(" "), profile.saleType);
         if (!evidence.category || (!evidence.acquisition && !evidence.operator)) return [];
         if (seenCandidateHosts.has(host)) return [];
         seenCandidateHosts.add(host);
