@@ -42,21 +42,21 @@ async function isPublicCandidateUrl(value: string) {
 function normalizedCompany(value: string) { return value.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim(); }
 function normalizedWebsite(value: string) { try { return value.trim() ? new URL(value).hostname.toLowerCase().replace(/^www\./, "") : ""; } catch { return ""; } }
 
-const excludedBuyerHosts = /(^|\\.)(linkedin|facebook|instagram|youtube|tiktok|wikipedia|google|tavily|apis|crunchbase|producthunt|g2|capterra|trustpilot|medium|substack|futurepedia|theresanaiforthat|toolify|aitoptools|altern|flippa|acquire|microns|empireflippers|motioninvest)(\\.|$)/i;
-const editorialPath = /\\/(blog|blogs|news|press|resources|resource|guides?|articles?|insights?|stories|updates|events|webinars?|podcasts?)(\\/|$)/i;
-const acquisitionSignal = /\\b(acqui(?:re|res|red|ring|sition|sitions)|business acquisitions|mergers?\\s*(?:and|&)\\s*acquisitions|m\\s*&\\s*a|portfolio companies|add[- ]on acquisitions|roll[- ]up|holding compan(?:y|ies)|search fund|buy[- ]and[- ]build|investment thesis|invests in businesses)\\b/i;
-const operatorSignal = /\\b(venture studio|startup studio|product studio|software studio|digital holding|business holding|portfolio operator|website investor|digital asset investor|domain investor|domain portfolio|software group|technology group)\\b/i;
+const excludedBuyerHosts = /(^|\.)(linkedin|facebook|instagram|youtube|tiktok|wikipedia|google|tavily|apis|crunchbase|producthunt|g2|capterra|trustpilot|medium|substack|futurepedia|theresanaiforthat|toolify|aitoptools|altern|flippa|acquire|microns|empireflippers|motioninvest)(\.|$)/i;
+const editorialPath = /\/(blog|blogs|news|press|resources|resource|guides?|articles?|insights?|stories|updates|events|webinars?|podcasts?)(\/|$)/i;
+const acquisitionSignal = /\b(acqui(?:re|res|red|ring|sition|sitions)|business acquisitions|mergers?\s*(?:and|&)\s*acquisitions|m\s*&\s*a|portfolio companies|add[- ]on acquisitions|roll[- ]up|holding compan(?:y|ies)|search fund|buy[- ]and[- ]build|investment thesis|invests in businesses)\b/i;
+const operatorSignal = /\b(venture studio|startup studio|product studio|software studio|digital holding|business holding|portfolio operator|website investor|digital asset investor|domain investor|domain portfolio|software group|technology group)\b/i;
 function buyerEvidence(text: string, saleType: string) {
   const value = text.toLowerCase();
   const acquisition = acquisitionSignal.test(value);
   const operator = operatorSignal.test(value);
   const category = saleType === "repository"
-    ? /\\b(software|saas|developer tools?|codebase|source code|intellectual property|product studio|engineering)\\b/i.test(value)
+    ? /\b(software|saas|developer tools?|codebase|source code|intellectual property|product studio|engineering)\b/i.test(value)
     : saleType === "website"
-      ? /\\b(website|digital asset|content site|online business|publisher|web property|portfolio)\\b/i.test(value)
+      ? /\b(website|digital asset|content site|online business|publisher|web property|portfolio)\b/i.test(value)
       : saleType === "domain"
-        ? /\\b(domain|brandable name|premium name|domain portfolio|naming)\\b/i.test(value)
-        : /\\b(software|saas|internet business|digital business|online business|technology|portfolio|brand)\\b/i.test(value);
+        ? /\b(domain|brandable name|premium name|domain portfolio|naming)\b/i.test(value)
+        : /\b(software|saas|internet business|digital business|online business|technology|portfolio|brand)\b/i.test(value);
   return { acquisition, operator, category, evidenceScore: Math.min(100, (acquisition ? 55 : 0) + (operator ? 30 : 0) + (category ? 25 : 0)) };
 }
 
@@ -338,13 +338,13 @@ export async function POST(request: Request) {
       if (typeof item.url !== "string" || typeof item.title !== "string") return [];
       try {
         const u = new URL(item.url);
-        const host = u.hostname.toLowerCase().replace(/^www\\./, "");
-        const sourceHost = source.hostname.toLowerCase().replace(/^www\\./, "");
+        const host = u.hostname.toLowerCase().replace(/^www\./, "");
+        const sourceHost = source.hostname.toLowerCase().replace(/^www\./, "");
         const sourceBrandCore = normalizedCompany(profile.businessName || "").split(" ").filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology", "directory", "platform"].includes(word))[0] || "";
         if (!["http:", "https:"].includes(u.protocol) || !host.includes(".") || isSourceRelatedHost(host, sourceHost, sourceBrandCore)) return [];
         if (excludedBuyerHosts.test(host) || editorialPath.test(u.pathname)) return [];
-        if (/\\.(pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|gif|svg|mp4)$/i.test(u.pathname)) return [];
-        const title = item.title.replace(/\\s+[|–-]\\s+.*$/, "").trim().slice(0, 100);
+        if (/\.(pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|gif|svg|mp4)$/i.test(u.pathname)) return [];
+        const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 100);
         const snippet = typeof item.content === "string" ? item.content.slice(0, 1200) : "";
         if (title.length < 3 || /^(home|homepage|about( us)?|contact( us)?|meet the team|our team|team|use cases?|case studies|pricing|docs?|documentation|api|blog|news|careers|solutions?)$/i.test(title)) return [];
         if (sourceBrandCore && new RegExp(`(^|[^a-z0-9])${sourceBrandCore}([^a-z0-9]|$)`, "i").test(title)) return [];
