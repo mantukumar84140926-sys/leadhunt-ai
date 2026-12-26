@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { qualifyBuyerCandidate } = require("../lib/buyer-candidate-filter");
+const { qualifyBuyerCandidate, dedupeBuyerCandidates } = require("../lib/buyer-candidate-filter");
 
 const base = {
   url: "https://northstar-digital.com/",
@@ -73,4 +73,14 @@ test("uses the selected sale category rather than generic industry similarity", 
     title: "SaaS Acquisition Group",
     snippet: "We acquire software products and SaaS companies.",
   }), null);
+});
+
+test("deduplicates candidates by normalized company host and keeps the first result", () => {
+  const candidates = [
+    { company: "Northstar", website: "https://northstar-digital.com" },
+    { company: "Northstar duplicate", website: "https://www.northstar-digital.com/about" },
+    { company: "Another buyer", website: "https://another-buyer.com" },
+  ];
+  const result = dedupeBuyerCandidates(candidates);
+  assert.deepEqual(result.map(item => item.company), ["Northstar", "Another buyer"]);
 });
