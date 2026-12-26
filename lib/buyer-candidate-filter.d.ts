@@ -21,3 +21,4 @@ export type QualifiedBuyerCandidate = {
   snippet: string;
 };
 export function qualifyBuyerCandidate(input: BuyerCandidateInput): QualifiedBuyerCandidate | null;
+export function dedupeBuyerCandidates<T extends { website: string }>(candidates: T[]): T[];
