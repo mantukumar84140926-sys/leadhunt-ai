@@ -267,7 +267,7 @@ export async function POST(request: Request) {
       website: source.toString(), profile, askingPrice, priceCurrency, buyerStrategy: strategy,
     });
     taskIds.lead_finder = finderTask;
-    const sourceDomain = source.hostname.toLowerCase().replace(/^www\\./, "");
+    const sourceDomain = source.hostname.toLowerCase().replace(/^www\./, "");
     const searchBatches = await Promise.all(strategy.searchQueries.map(async (query, index) => {
       const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
         method: "POST",
@@ -372,11 +372,10 @@ export async function POST(request: Request) {
     const scored = safeCandidates.map(item => {
       const evidence = contactEvidence.get(normalizedWebsite(item.website));
       const email = evidence?.email || "", phone = evidence?.phone || "";
-      const verified = evidence?.status === "enriched";
-      const score = Math.max(0, Math.min(100, Math.round(item.searchScore * 20 + (item.buyerEvidenceScore || 0) * 0.45 + (item.website ? 10 : 0) + (email ? 10 : 0) + (phone ? 5 : 0) + (verified ? 5 : 0))));
+      const score = Math.max(0, Math.min(100, Math.round(item.searchScore * 20 + (item.buyerEvidenceScore || 0) * 0.45 + (item.website ? 10 : 0) + (email ? 10 : 0) + (phone ? 5 : 0))));
       const completeness = (item.website ? 25 : 0) + (email ? 25 : 0) + (phone ? 15 : 0) + (item.sourceUrl ? 20 : 0) + (item.notes ? 15 : 0);
       const scoreBand = score >= 70 ? "hot" : score >= 40 ? "warm" : "cold";
-      return { ...item, email, phone, evidence, verified, score, completeness, scoreBand };
+      return { ...item, email, phone, evidence, score, completeness, scoreBand };
     }).sort((a,b)=>b.score-a.score);
     const savedRows: Array<{ id: string; company: string; website: string; source_url: string; notes: string; score: number; completeness: number; scoreBand: string }> = [];
     const existingProspects = await sql`select id, company, website from prospects where workspace_id=${auth.workspaceId}`;
@@ -397,8 +396,8 @@ export async function POST(request: Request) {
         break;
       }
       const evidence = item.evidence;
-      const evidenceJson = JSON.stringify({ sources: evidence?.sources || [], checkedAt: new Date().toISOString(), method: "Tavily public website extraction", publicContactEvidence: Boolean(item.verified), buyerEvidence: item.buyerEvidence || {}, buyerEvidenceScore: item.buyerEvidenceScore || 0, qualificationMethod: "rule-based public search evidence; not proof of willingness or ability to acquire" });
-      const verification = item.verified ? "verified" : "unverified";
+      const evidenceJson = JSON.stringify({ sources: evidence?.sources || [], checkedAt: new Date().toISOString(), method: "Tavily public website extraction", publicContactEvidence: Boolean(item.email || item.phone), buyerVerification: "unverified", buyerEvidence: item.buyerEvidence || {}, buyerEvidenceScore: item.buyerEvidenceScore || 0, qualificationMethod: "rule-based public search evidence; not proof of willingness or ability to acquire" });
+      const verification = "unverified";
       const enrichmentStatus = evidence?.status || "partial";
       const notes = [item.notes || "Found through public web research.", item.email ? "Public email listed on company website: " + item.email : "", item.phone ? "Public phone listed on company website: " + item.phone : ""].filter(Boolean).join("\n").slice(0, 1800);
       try {
