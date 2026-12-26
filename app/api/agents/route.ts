@@ -51,10 +51,6 @@ type PublicContactEvidence = {
 function sameCompanyHost(candidateUrl: string, sourceHost: string) {
   try { const host = new URL(candidateUrl).hostname.toLowerCase().replace(/^www\./, ""); return host === sourceHost || host.endsWith("." + sourceHost); } catch { return false; }
 }
-function isSourceRelatedHost(candidateHost: string, sourceHost: string, sourceBrandCore: string) {
-  if (candidateHost === sourceHost || candidateHost.endsWith("." + sourceHost)) return true;
-  return Boolean(sourceBrandCore && candidateHost.split(".").slice(0, -1).some(label => label === sourceBrandCore));
-}
 function findPublicEmail(content: string, companyHost: string) {
   const matches = content.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
   return matches.map(value => value.replace(/[.,;:!?)]+$/, "").toLowerCase()).find(value => {
