@@ -6,7 +6,7 @@ import { getSql } from "@/lib/db";
 import { getWorkspaceId, isSameOrigin } from "@/lib/workspace-auth";
 import { reserveFreeUsage, releaseFreeUsage } from "@/lib/free-usage";
 import { buildBuyerStrategy } from "@/lib/buyer-intelligence";
-import { qualifyBuyerCandidate } from "@/lib/buyer-candidate-filter";
+import { dedupeBuyerCandidates, qualifyBuyerCandidate } from "@/lib/buyer-candidate-filter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -317,8 +317,7 @@ export async function POST(request: Request) {
 
     const enrichTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_enrichment", { inputResults: raw.length });
     taskIds.lead_enrichment = enrichTask;
-    const seenCandidateHosts = new Set<string>();
-    const candidates = raw.flatMap(item => {
+    const qualifiedCandidates = raw.flatMap(item => {
       if (typeof item.url !== "string" || typeof item.title !== "string") return [];
       const sourceHost = source.hostname.toLowerCase().replace(/^www\\./, "");
       const sourceBrandCore = normalizedCompany(profile.businessName || "").split(" ").filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology", "directory", "platform"].includes(word))[0] || "";
@@ -330,8 +329,7 @@ export async function POST(request: Request) {
         sourceHost,
         sourceBrandCore,
       });
-      if (!qualified || seenCandidateHosts.has(qualified.host)) return [];
-      seenCandidateHosts.add(qualified.host);
+      if (!qualified) return [];
       const evidence = qualified.evidence;
       return [{
         company: qualified.title, website: qualified.website, sourceUrl: qualified.url,
@@ -342,6 +340,7 @@ export async function POST(request: Request) {
         buyerEvidence: { acquisition: evidence.acquisition, operator: evidence.operator, category: evidence.category },
       }];
     });
+    const candidates = dedupeBuyerCandidates(qualifiedCandidates);
     const publiclyRoutable = await Promise.all(candidates.map(async candidate => ({
       candidate,
       allowed: await isPublicCandidateUrl(candidate.website),
