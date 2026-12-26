@@ -42,8 +42,10 @@ async function isPublicCandidateUrl(value: string) {
 function normalizedCompany(value: string) { return value.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim(); }
 function normalizedWebsite(value: string) { try { return value.trim() ? new URL(value).hostname.toLowerCase().replace(/^www\./, "") : ""; } catch { return ""; } }
 
-const excludedBuyerHosts = /(^|\.)(linkedin|facebook|instagram|youtube|tiktok|wikipedia|google|tavily|apis|crunchbase|producthunt|g2|capterra|trustpilot|medium|substack|futurepedia|theresanaiforthat|toolify|aitoptools|altern|flippa|acquire|microns|empireflippers|motioninvest)(\.|$)/i;
-const editorialPath = /\/(blog|blogs|news|press|resources|resource|guides?|articles?|insights?|stories|updates|events|webinars?|podcasts?)(\/|$)/i;
+const excludedBuyerHosts = /(^|\.)(linkedin|facebook|instagram|youtube|tiktok|wikipedia|google|tavily|apis|crunchbase|producthunt|g2|capterra|trustpilot|medium|substack|futurepedia|theresanaiforthat|toolify|aitoptools|altern|flippa|acquire|microns|empireflippers|motioninvest|freelancer|upwork|fiverr|trustmrr|acquiry|aventis-advisors|cbinsights|buy-startups|buysellstartups|rejigg|foundersold)(\.|$)/i;
+const editorialPath = /\/(blog|blogs|news|press|resources|resource|guides?|articles?|insights?|stories|updates|events|webinars?|podcasts?|directory|directories|marketplace|listings?)(\/|$)/i;
+const editorialTitle = /\b(how to|what is|what are|guide|complete guide|ultimate guide|top \d+|best \d+|alternatives?|risks? of|for sale|businesses for sale|directory|list of|checklist|explained|overview|definition|vs\.?|comparison|buyers:|active buyers|acquisition of a business|startup acquisition:)\b/i;
+const editorialSnippet = /\b(read our guide|complete guide|in this article|this article|blog post|editorial|listicle|top \d+|best \d+|directory of|marketplace for|browse listings|businesses for sale)\b/i;
 const acquisitionSignal = /\b(acqui(?:re|res|red|ring|sition|sitions)|business acquisitions|mergers?\s*(?:and|&)\s*acquisitions|m\s*&\s*a|portfolio companies|add[- ]on acquisitions|roll[- ]up|holding compan(?:y|ies)|search fund|buy[- ]and[- ]build|investment thesis|invests in businesses)\b/i;
 const operatorSignal = /\b(venture studio|startup studio|product studio|software studio|digital holding|business holding|portfolio operator|website investor|digital asset investor|domain investor|domain portfolio|software group|technology group)\b/i;
 function buyerEvidence(text: string, saleType: string) {
@@ -345,8 +347,9 @@ export async function POST(request: Request) {
         if (!["http:", "https:"].includes(u.protocol) || !host.includes(".") || isSourceRelatedHost(host, sourceHost, sourceBrandCore)) return [];
         if (excludedBuyerHosts.test(host) || editorialPath.test(u.pathname)) return [];
         if (/\.(pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|gif|svg|mp4)$/i.test(u.pathname)) return [];
-        const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 100);
+        const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 140);
         const snippet = typeof item.content === "string" ? item.content.slice(0, 1200) : "";
+        if (title.length < 3 || editorialTitle.test(title) || editorialSnippet.test(snippet)) return [];
         if (title.length < 3 || /^(home|homepage|about( us)?|contact( us)?|meet the team|our team|team|use cases?|case studies|pricing|docs?|documentation|api|blog|news|careers|solutions?)$/i.test(title)) return [];
         if (sourceBrandCore && normalizedCompany(title).includes(sourceBrandCore)) return [];
         const evidence = buyerEvidence([title, host, snippet].join(" "), profile.saleType);
@@ -444,7 +447,7 @@ export async function POST(request: Request) {
       }
     }
     saved = savedRows.length;
-    await finishTask(sql, auth.workspaceId, workflowId, scoreTask, "lead_scoring", { candidatesScored: scored.length, saved: savedRows.length, duplicatesSkipped, prospectLimitReached, topScores: savedRows.slice(0, 10).map(item => ({ company: item.company, score: item.score, scoreBand: item.scoreBand, completeness: item.completeness })) }, `Scored ${scored.length} candidates, saved ${savedRows.length} new records, skipped ${duplicatesSkipped} duplicates${prospectLimitReached ? ", and stopped at the Free plan monthly limit" : ""}.`);
+    await finishTask(sql, auth.workspaceId, workflowId, scoreTask, "lead_scoring", { candidatesScored: scored.length, saved: savedRows.length, duplicatesSkipped, prospectLimitReached, topScores: savedRows.slice(0, 10).map(item => ({ company: item.company, score: item.score, scoreBand: item.scoreBand, completeness: item.completeness })), topCandidates: scored.slice(0, 10).map(item => ({ company: item.company, website: item.website, score: item.score, scoreBand: item.scoreBand, completeness: item.completeness, buyerEvidence: item.buyerEvidence, buyerEvidenceScore: item.buyerEvidenceScore, publicEmailFound: Boolean(item.email), contactStatus: item.evidence?.status || "partial", sourceUrl: item.sourceUrl })) }, `Scored ${scored.length} candidates, saved ${savedRows.length} new records, skipped ${duplicatesSkipped} duplicates${prospectLimitReached ? ", and stopped at the Free plan monthly limit" : ""}.`);
     completed++;
 
     const outreachTask = await beginTask(sql, auth.workspaceId, workflowId, "outreach", { prospectsToDraft: savedRows.length });
