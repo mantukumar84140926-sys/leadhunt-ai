@@ -21,6 +21,8 @@ jobs:
         run: |
           npm audit --json > npm-audit.json || true
           node -e 'const audit = require("./npm-audit.json"); for (const [name, item] of Object.entries(audit.vulnerabilities || {})) console.log(JSON.stringify({name, severity: item.severity, range: item.range, via: item.via, fixAvailable: item.fixAvailable}));'
+      - name: Run buyer research regression tests
+        run: npm test
       - name: Run ESLint
         run: npm run lint
       - name: Build production app

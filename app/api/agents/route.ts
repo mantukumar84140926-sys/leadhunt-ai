@@ -6,6 +6,7 @@ import { getSql } from "@/lib/db";
 import { getWorkspaceId, isSameOrigin } from "@/lib/workspace-auth";
 import { reserveFreeUsage, releaseFreeUsage } from "@/lib/free-usage";
 import { buildBuyerStrategy } from "@/lib/buyer-intelligence";
+import { dedupeBuyerCandidates, qualifyBuyerCandidate } from "@/lib/buyer-candidate-filter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,26 +43,6 @@ async function isPublicCandidateUrl(value: string) {
 function normalizedCompany(value: string) { return value.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim(); }
 function normalizedWebsite(value: string) { try { return value.trim() ? new URL(value).hostname.toLowerCase().replace(/^www\./, "") : ""; } catch { return ""; } }
 
-const excludedBuyerHosts = /(^|\.)(linkedin|facebook|instagram|youtube|tiktok|wikipedia|google|tavily|apis|crunchbase|producthunt|g2|capterra|trustpilot|medium|substack|futurepedia|theresanaiforthat|toolify|aitoptools|altern|flippa|acquire|microns|empireflippers|motioninvest|freelancer|upwork|fiverr|trustmrr|acquiry|aventis-advisors|cbinsights|buy-startups|buysellstartups|rejigg|foundersold)(\.|$)/i;
-const editorialPath = /\/(blog|blogs|news|press|resources|resource|guides?|articles?|insights?|stories|updates|events|webinars?|podcasts?|directory|directories|marketplace|listings?)(\/|$)/i;
-const editorialTitle = /\b(how to|what is|what are|guide|complete guide|ultimate guide|top \d+|best \d+|alternatives?|risks? of|for sale|businesses for sale|directory|list of|checklist|explained|overview|definition|vs\.?|comparison|buyers:|active buyers|acquisition of a business|startup acquisition:)\b/i;
-const editorialSnippet = /\b(read our guide|complete guide|in this article|this article|blog post|editorial|listicle|top \d+|best \d+|directory of|marketplace for|browse listings|businesses for sale)\b/i;
-const acquisitionSignal = /\b(acqui(?:re|res|red|ring|sition|sitions)|business acquisitions|mergers?\s*(?:and|&)\s*acquisitions|m\s*&\s*a|portfolio companies|add[- ]on acquisitions|roll[- ]up|holding compan(?:y|ies)|search fund|buy[- ]and[- ]build|investment thesis|invests in businesses)\b/i;
-const operatorSignal = /\b(venture studio|startup studio|product studio|software studio|digital holding|business holding|portfolio operator|website investor|digital asset investor|domain investor|domain portfolio|software group|technology group)\b/i;
-function buyerEvidence(text: string, saleType: string) {
-  const value = text.toLowerCase();
-  const acquisition = acquisitionSignal.test(value);
-  const operator = operatorSignal.test(value);
-  const category = saleType === "repository"
-    ? /\b(software|saas|developer tools?|codebase|source code|intellectual property|product studio|engineering)\b/i.test(value)
-    : saleType === "website"
-      ? /\b(website|digital asset|content site|online business|publisher|web property|portfolio)\b/i.test(value)
-      : saleType === "domain"
-        ? /\b(domain|brandable name|premium name|domain portfolio|naming)\b/i.test(value)
-        : /\b(software|saas|internet business|digital business|online business|technology|portfolio|brand)\b/i.test(value);
-  return { acquisition, operator, category, evidenceScore: Math.min(100, (acquisition ? 55 : 0) + (operator ? 30 : 0) + (category ? 25 : 0)) };
-}
-
 type PublicContactEvidence = {
   email: string; phone: string; emailSourceUrl: string; contactSourceUrl: string;
   status: "enriched" | "no_public_contact" | "partial";
@@ -69,10 +50,6 @@ type PublicContactEvidence = {
 };
 function sameCompanyHost(candidateUrl: string, sourceHost: string) {
   try { const host = new URL(candidateUrl).hostname.toLowerCase().replace(/^www\./, ""); return host === sourceHost || host.endsWith("." + sourceHost); } catch { return false; }
-}
-function isSourceRelatedHost(candidateHost: string, sourceHost: string, sourceBrandCore: string) {
-  if (candidateHost === sourceHost || candidateHost.endsWith("." + sourceHost)) return true;
-  return Boolean(sourceBrandCore && candidateHost.split(".").slice(0, -1).some(label => label === sourceBrandCore));
 }
 function findPublicEmail(content: string, companyHost: string) {
   const matches = content.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
@@ -290,7 +267,7 @@ export async function POST(request: Request) {
       website: source.toString(), profile, askingPrice, priceCurrency, buyerStrategy: strategy,
     });
     taskIds.lead_finder = finderTask;
-    const sourceDomain = source.hostname.toLowerCase().replace(/^www\\./, "");
+    const sourceDomain = source.hostname.toLowerCase().replace(/^www\./, "");
     const searchBatches = await Promise.all(strategy.searchQueries.map(async (query, index) => {
       const response = await fetchWithTransientRetry("https://api.tavily.com/search", {
         method: "POST",
@@ -336,36 +313,30 @@ export async function POST(request: Request) {
 
     const enrichTask = await beginTask(sql, auth.workspaceId, workflowId, "lead_enrichment", { inputResults: raw.length });
     taskIds.lead_enrichment = enrichTask;
-    const seenCandidateHosts = new Set<string>();
-    const candidates = raw.flatMap(item => {
+    const qualifiedCandidates = raw.flatMap(item => {
       if (typeof item.url !== "string" || typeof item.title !== "string") return [];
-      try {
-        const u = new URL(item.url);
-        const host = u.hostname.toLowerCase().replace(/^www\./, "");
-        const sourceHost = source.hostname.toLowerCase().replace(/^www\./, "");
-        const sourceBrandCore = normalizedCompany(profile.businessName || "").split(" ").filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology", "directory", "platform"].includes(word))[0] || "";
-        if (!["http:", "https:"].includes(u.protocol) || !host.includes(".") || isSourceRelatedHost(host, sourceHost, sourceBrandCore)) return [];
-        if (excludedBuyerHosts.test(host) || editorialPath.test(u.pathname)) return [];
-        if (/\.(pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|gif|svg|mp4)$/i.test(u.pathname)) return [];
-        const title = item.title.replace(/\s+[|–-]\s+.*$/, "").trim().slice(0, 140);
-        const snippet = typeof item.content === "string" ? item.content.slice(0, 1200) : "";
-        if (title.length < 3 || editorialTitle.test(title) || editorialSnippet.test(snippet)) return [];
-        if (title.length < 3 || /^(home|homepage|about( us)?|contact( us)?|meet the team|our team|team|use cases?|case studies|pricing|docs?|documentation|api|blog|news|careers|solutions?)$/i.test(title)) return [];
-        if (sourceBrandCore && normalizedCompany(title).includes(sourceBrandCore)) return [];
-        const evidence = buyerEvidence([title, host, snippet].join(" "), profile.saleType);
-        if (!evidence.category || (!evidence.acquisition && !evidence.operator)) return [];
-        if (seenCandidateHosts.has(host)) return [];
-        seenCandidateHosts.add(host);
-        return [{
-          company: title, website: u.origin, sourceUrl: u.toString(),
-          notes: [snippet, "Buyer segment: " + String(item.buyerSegment || "General fit"),
-            "Buyer evidence: " + [evidence.acquisition ? "acquisition activity/intent" : "", evidence.operator ? "relevant operator profile" : "", evidence.category ? "asset-category fit" : ""].filter(Boolean).join(", ")].filter(Boolean).join(" ").slice(0, 1200),
-          searchScore: typeof item.score === "number" ? item.score : 0,
-          buyerEvidenceScore: evidence.evidenceScore,
-          buyerEvidence: { acquisition: evidence.acquisition, operator: evidence.operator, category: evidence.category },
-        }];
-      } catch { return []; }
+      const sourceHost = source.hostname.toLowerCase().replace(/^www\./, "");
+      const sourceBrandCore = normalizedCompany(profile.businessName || "").split(" ").filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology", "directory", "platform"].includes(word))[0] || "";
+      const qualified = qualifyBuyerCandidate({
+        url: item.url,
+        title: item.title,
+        snippet: typeof item.content === "string" ? item.content : "",
+        saleType: profile.saleType,
+        sourceHost,
+        sourceBrandCore,
+      });
+      if (!qualified) return [];
+      const evidence = qualified.evidence;
+      return [{
+        company: qualified.title, website: qualified.website, sourceUrl: qualified.url,
+        notes: [qualified.snippet, "Buyer segment: " + String(item.buyerSegment || "General fit"),
+          "Buyer evidence: " + [evidence.acquisition ? "acquisition activity/intent" : "", evidence.operator ? "relevant operator profile" : "", evidence.category ? "asset-category fit" : ""].filter(Boolean).join(", ")].filter(Boolean).join(" ").slice(0, 1200),
+        searchScore: typeof item.score === "number" ? item.score : 0,
+        buyerEvidenceScore: evidence.evidenceScore,
+        buyerEvidence: { acquisition: evidence.acquisition, operator: evidence.operator, category: evidence.category },
+      }];
     });
+    const candidates = dedupeBuyerCandidates(qualifiedCandidates);
     const publiclyRoutable = await Promise.all(candidates.map(async candidate => ({
       candidate,
       allowed: await isPublicCandidateUrl(candidate.website),
@@ -401,11 +372,10 @@ export async function POST(request: Request) {
     const scored = safeCandidates.map(item => {
       const evidence = contactEvidence.get(normalizedWebsite(item.website));
       const email = evidence?.email || "", phone = evidence?.phone || "";
-      const verified = evidence?.status === "enriched";
-      const score = Math.max(0, Math.min(100, Math.round(item.searchScore * 20 + (item.buyerEvidenceScore || 0) * 0.45 + (item.website ? 10 : 0) + (email ? 10 : 0) + (phone ? 5 : 0) + (verified ? 5 : 0))));
+      const score = Math.max(0, Math.min(100, Math.round(item.searchScore * 20 + (item.buyerEvidenceScore || 0) * 0.45 + (item.website ? 10 : 0) + (email ? 10 : 0) + (phone ? 5 : 0))));
       const completeness = (item.website ? 25 : 0) + (email ? 25 : 0) + (phone ? 15 : 0) + (item.sourceUrl ? 20 : 0) + (item.notes ? 15 : 0);
       const scoreBand = score >= 70 ? "hot" : score >= 40 ? "warm" : "cold";
-      return { ...item, email, phone, evidence, verified, score, completeness, scoreBand };
+      return { ...item, email, phone, evidence, score, completeness, scoreBand };
     }).sort((a,b)=>b.score-a.score);
     const savedRows: Array<{ id: string; company: string; website: string; source_url: string; notes: string; score: number; completeness: number; scoreBand: string }> = [];
     const existingProspects = await sql`select id, company, website from prospects where workspace_id=${auth.workspaceId}`;
@@ -426,8 +396,8 @@ export async function POST(request: Request) {
         break;
       }
       const evidence = item.evidence;
-      const evidenceJson = JSON.stringify({ sources: evidence?.sources || [], checkedAt: new Date().toISOString(), method: "Tavily public website extraction", publicContactEvidence: Boolean(item.verified), buyerEvidence: item.buyerEvidence || {}, buyerEvidenceScore: item.buyerEvidenceScore || 0, qualificationMethod: "rule-based public search evidence; not proof of willingness or ability to acquire" });
-      const verification = item.verified ? "verified" : "unverified";
+      const evidenceJson = JSON.stringify({ sources: evidence?.sources || [], checkedAt: new Date().toISOString(), method: "Tavily public website extraction", publicContactEvidence: Boolean(item.email || item.phone), buyerVerification: "unverified", buyerEvidence: item.buyerEvidence || {}, buyerEvidenceScore: item.buyerEvidenceScore || 0, qualificationMethod: "rule-based public search evidence; not proof of willingness or ability to acquire" });
+      const verification = "unverified";
       const enrichmentStatus = evidence?.status || "partial";
       const notes = [item.notes || "Found through public web research.", item.email ? "Public email listed on company website: " + item.email : "", item.phone ? "Public phone listed on company website: " + item.phone : ""].filter(Boolean).join("\n").slice(0, 1800);
       try {
