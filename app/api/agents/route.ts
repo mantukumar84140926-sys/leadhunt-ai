@@ -319,7 +319,7 @@ export async function POST(request: Request) {
     taskIds.lead_enrichment = enrichTask;
     const qualifiedCandidates = raw.flatMap(item => {
       if (typeof item.url !== "string" || typeof item.title !== "string") return [];
-      const sourceHost = source.hostname.toLowerCase().replace(/^www\\./, "");
+      const sourceHost = source.hostname.toLowerCase().replace(/^www\./, "");
       const sourceBrandCore = normalizedCompany(profile.businessName || "").split(" ").filter(word => word.length > 2 && !["the", "company", "business", "solutions", "technology", "directory", "platform"].includes(word))[0] || "";
       const qualified = qualifyBuyerCandidate({
         url: item.url,
